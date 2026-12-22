@@ -3,6 +3,8 @@ from collections import defaultdict, deque
 from datetime import datetime, timedelta, timezone
 
 from backend.repository import get_auth_logs
+from backend.role_profiles import build_role_profiles
+from backend.attack_patterns import AttackDetector
 
 from backend.profiles import (
     build_profiles,
@@ -21,11 +23,15 @@ from backend.scoring import (
 )
 
 
+MIN_ROLE_MEMBERS = 3
+MIN_ROLE_LOGINS = 30
+ROLE_COMMON_FREQUENCY = 0.05
+
+
 def parse_disabled_at(value):
     if value is None or value == "":
         return None
 
-    # Поддержка старого формата JavaScript
     if isinstance(value, (int, float)) or str(value).isdigit():
         timestamp = float(value)
 
@@ -54,15 +60,27 @@ def analyze(logs):
         )
     )
 
+    if not logs:
+        return []
+
     profiles, learn_end = build_profiles(logs)
+
+    role_profiles, role_members = build_role_profiles(
+        logs,
+        learn_end
+    )
+
+    log_times = {
+        log["id"]: parse_time(log["timestamp"])
+        for log in logs
+    }
 
     incidents = []
 
-    # Скользящие окна неудачных попыток
     failures = defaultdict(deque)
-
-    # Последние зафиксированные успешные входы
     last_success = {}
+
+    attack_detector = AttackDetector()
 
     window = timedelta(minutes=WINDOW_MINUTES)
 
@@ -72,7 +90,6 @@ def analyze(logs):
         ip = log["ip_address"]
 
         success = log["result"] == "success"
-
         profile = profiles.get(user_id)
 
         reasons = []
@@ -81,7 +98,6 @@ def analyze(logs):
         key = (user_id, ip)
         attempts = failures[key]
 
-        # Удаляем попытки за пределами окна
         while attempts and attempts[0][0] < timestamp - window:
             attempts.popleft()
 
@@ -95,7 +111,7 @@ def analyze(logs):
             attempts.clear()
             continue
 
-        # 1. Проверка серии неудачных входов
+        # 1. Обычный перебор паролей
         count = len(attempts)
         points = brute_force_points(count)
 
@@ -115,7 +131,7 @@ def analyze(logs):
                 item[1] for item in attempts
             )
 
-        # 2. Успех после серии ошибок
+        # 2. Успешный вход после ошибок
         if success and count >= 5:
             reasons.append(
                 make_reason(
@@ -124,33 +140,114 @@ def analyze(logs):
                 )
             )
 
-        # 3. Сравнение с поведенческим профилем
-        if profile and profile.total_logins >= MIN_PROFILE_LOGINS:
+        # 3. Password Spraying и медленный перебор
+        attack_reasons, attack_ids = attack_detector.check(
+            log,
+            timestamp
+        )
 
-            if timestamp.hour not in profile.hours:
-                reasons.append(
-                    make_reason(
-                        "unusual_time",
-                        f"Вход в {timestamp.hour:02d}:00"
+        reasons.extend(attack_reasons)
+        related_ids.update(attack_ids)
+
+        # 4. Индивидуальный и ролевой профили
+        role_key = (
+            log["department"],
+            log["role"]
+        )
+
+        group = role_profiles.get(role_key)
+
+        group_reliable = (
+            group is not None
+            and len(role_members[role_key]) >= MIN_ROLE_MEMBERS
+            and group.total_logins >= MIN_ROLE_LOGINS
+        )
+
+        personal_reliable = (
+            profile is not None
+            and profile.total_logins >= MIN_PROFILE_LOGINS
+        )
+
+        features = [
+            (
+                "unusual_time",
+                "hours",
+                timestamp.hour,
+                10
+            ),
+            (
+                "new_subnet",
+                "subnets",
+                get_subnet(ip),
+                10
+            ),
+            (
+                "new_device",
+                "devices",
+                log["device_type"],
+                5
+            )
+        ]
+
+        for rule_id, attribute, value, reduced in features:
+            group_common = False
+
+            if attribute == "hours":
+                details = f"Вход в {value:02d}:00 UTC"
+            else:
+                details = str(value)
+
+            if group_reliable:
+                group_counts = getattr(group, attribute)
+
+                frequency = (
+                    group_counts.get(value, 0)
+                    / group.total_logins
+                )
+
+                group_common = (
+                    frequency >= ROLE_COMMON_FREQUENCY
+                )
+
+            if personal_reliable:
+                personal_counts = getattr(
+                    profile,
+                    attribute
+                )
+
+                if value in personal_counts:
+                    continue
+
+                reason = make_reason(
+                    rule_id,
+                    details
+                )
+
+                if group_common:
+                    reason["points"] = reduced
+
+                    reason["details"] += (
+                        "; типично для коллег"
                     )
+
+                reasons.append(reason)
+
+            elif group_reliable and not group_common:
+                reason = make_reason(
+                    rule_id,
+                    details
                 )
 
-            subnet = get_subnet(ip)
+                reason["points"] //= 2
 
-            if subnet not in profile.subnets:
-                reasons.append(
-                    make_reason("new_subnet", subnet)
+                reason["details"] += (
+                    "; нетипично для роли, "
+                    "недостаточно личной истории"
                 )
 
-            if log["device_type"] not in profile.devices:
-                reasons.append(
-                    make_reason(
-                        "new_device",
-                        log["device_type"]
-                    )
-                )
+                reasons.append(reason)
 
-        # 4. Длительное отсутствие активности
+        # 5. Длительное отсутствие активности
         previous = last_success.get(user_id)
 
         if success and previous is not None:
@@ -164,7 +261,7 @@ def analyze(logs):
                     )
                 )
 
-        # 5. Проверка отключённой учётной записи
+        # 6. Отключённые аккаунты
         disabled_at = parse_disabled_at(
             log["disabled_at"]
         )
@@ -174,22 +271,31 @@ def analyze(logs):
             and timestamp >= disabled_at
         )
 
-        if success and disabled:
-            reasons.append(
-                make_reason(
-                    "disabled_account",
-                    f"Доступ отключён: {disabled_at}"
+        if disabled:
+            if success:
+                reasons.append(
+                    make_reason(
+                        "disabled_account",
+                        f"Доступ отключён: {disabled_at}"
+                    )
                 )
-            )
+            else:
+                reasons.append(
+                    make_reason(
+                        "disabled_account_attempt",
+                        f"Попытка отклонена. "
+                        f"Доступ отключён: {disabled_at}"
+                    )
+                )
 
-        # 6. Расчёт итогового риска
+        # 7. Итоговый риск
         assessment = calculate_score(reasons)
 
         if reasons:
-            started_at = timestamp
-
-            if points > 0:
-                started_at = attempts[0][0]
+            started_at = min(
+                log_times[log_id]
+                for log_id in related_ids
+            )
 
             incidents.append({
                 "user_id": user_id,
@@ -208,8 +314,6 @@ def analyze(logs):
                 "algorithm_version": ALGORITHM_VERSION
             })
 
-        # Обновляем время наблюдаемой активности.
-        # Доверенный профиль пока не изменяем.
         if success and not disabled:
             last_success[user_id] = timestamp
 
@@ -224,8 +328,9 @@ if __name__ == "__main__":
     incidents = analyze(logs)
 
     print("Анализ завершён!")
-    print(f"Записей журнала: {len(logs)}")
-    print(f"Обнаружено событий: {len(incidents)}")
+    print("Версия:", ALGORITHM_VERSION)
+    print("Записей журнала:", len(logs))
+    print("Обнаружено событий:", len(incidents))
 
     print("\nРаспределение риска:")
 
@@ -237,6 +342,32 @@ if __name__ == "__main__":
 
         print(f"{level}: {count}")
 
+    print("\nСрабатывания отдельных правил:")
+
+    rule_counts = defaultdict(int)
+
+    for event in incidents:
+        for reason in event["reasons"]:
+            rule_counts[reason["rule_id"]] += 1
+
+    for rule_id, count in sorted(
+        rule_counts.items()
+    ):
+        print(f"{rule_id}: {count}")
+
+    role_adjusted = sum(
+        any(
+            "типично для коллег" in reason["details"]
+            for reason in event["reasons"]
+        )
+        for event in incidents
+    )
+
+    print(
+        "\nСобытий со сниженным риском по роли:",
+        role_adjusted
+    )
+
     print("\nТри наиболее опасных события:")
 
     incidents.sort(
@@ -246,6 +377,7 @@ if __name__ == "__main__":
 
     for event in incidents[:3]:
         print("\n" + "-" * 40)
+
         print("Сотрудник:", event["username"])
         print("Роль:", event["role"])
         print("IP:", event["ip_address"])

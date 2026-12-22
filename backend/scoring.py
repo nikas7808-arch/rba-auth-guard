@@ -2,7 +2,6 @@
 from dataclasses import dataclass
 
 
-# Настройки модели риска
 MEDIUM_THRESHOLD = 35
 HIGH_THRESHOLD = 60
 
@@ -10,7 +9,7 @@ WINDOW_MINUTES = 5
 IDLE_DAYS = 7
 MIN_PROFILE_LOGINS = 8
 
-ALGORITHM_VERSION = "2.0.0"
+ALGORITHM_VERSION = "2.3.0"
 
 
 @dataclass(frozen=True)
@@ -52,10 +51,21 @@ RULES = {
         90
     ),
 
+    "disabled_account_attempt": Rule(
+        "Попытка входа после отключения доступа",
+        35
+    ),
+
     "password_spraying": Rule(
         "Подозрение на массовый перебор аккаунтов",
         70,
         "T1110.003"
+    ),
+
+    "slow_brute_force": Rule(
+        "Подозрение на медленный перебор",
+        55,
+        "T1110.001"
     )
 }
 
@@ -99,8 +109,6 @@ def make_reason(rule_id, details=""):
 
 
 def calculate_score(reasons):
-    # Не начисляем баллы дважды
-    # за одно и то же правило
     unique = {}
 
     for reason in reasons:
@@ -127,19 +135,20 @@ def calculate_score(reasons):
 
 
 if __name__ == "__main__":
-    reasons = [
-        make_reason("unusual_time"),
-        make_reason("new_subnet"),
-        make_reason("new_device")
-    ]
+    print("Версия алгоритма:", ALGORITHM_VERSION)
 
-    result = calculate_score(reasons)
+    for rule_id in RULES:
+        result = calculate_score([
+            make_reason(rule_id)
+        ])
 
-    print("Тест системы оценки риска:")
-    print("Баллы:", result["risk_score"])
-    print("Уровень:", result["risk_level"])
+        print(
+            f"{rule_id}: "
+            f"{result['risk_score']}, "
+            f"{result['risk_level']}"
+        )
 
-    print("\nПроверка динамического скоринга:")
+    print("\nДинамический скоринг:")
 
     for attempts in [2, 5, 10, 20, 50, 100]:
         print(
