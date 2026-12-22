@@ -4,11 +4,11 @@ from collections import Counter
 from datetime import datetime, timedelta, timezone
 
 from backend.database import ROOT
-from backend.repository import get_auth_logs
+from backend.database import get_auth_logs
 from backend.analyzer import analyze, ALGORITHM_VERSION
-from backend.profiles import build_profiles, parse_time
-from backend.grouping import group_incidents
-from backend.scoring import MEDIUM_THRESHOLD, get_risk_level
+from backend.analyzer import build_profiles, parse_time
+from backend.analyzer import group_incidents
+from backend.analyzer import MEDIUM_THRESHOLD, get_risk_level
 
 
 def evaluate(logs, events, data):
@@ -235,6 +235,253 @@ def control_test():
     print("Метрики относятся только к пяти контрольным входам.")
 
 
+
+from backend.analyzer import (
+    UserProfile, ContextProfiles, AttackDetector,
+    brute_force_points, make_reason, calculate_score
+)
+
+def test_profiles():
+    profile = UserProfile(
+        username="test.user",
+        role="Тестовая роль",
+        department="Тестовый отдел"
+    )
+
+    log = {
+        "id": 1,
+        "user_id": 1,
+        "username": "test.user",
+        "role": "Тестовая роль",
+        "department": "Тестовый отдел",
+        "timestamp": "2026-01-03T23:30:00+00:00",
+        "result": "success",
+        "ip_address": "10.20.1.15",
+        "device_type": "Ноутбук Windows",
+        "disabled_at": None
+    }
+
+    assert profile.update_if_trusted(
+        log,
+        suspicious=False,
+        learning=True
+    )
+
+    assert profile.total_logins == 1
+    assert profile.half_hours[47] == 1
+    assert profile.hours[23] == 1
+
+    print("[OK] Получасовые интервалы")
+
+    assert profile.near_time_count(
+        "2026-01-04T00:00:00+00:00"
+    ) == 1
+
+    print("[OK] Соседние интервалы через полночь")
+
+    assert profile.weekend_logins == 1
+
+    print("[OK] Учёт выходных")
+
+    assert profile.confidence == "low"
+
+    assert not profile.update_if_trusted(
+        log,
+        suspicious=True
+    )
+
+    assert profile.total_logins == 1
+
+    print("[OK] Подозрительный вход исключён из обучения")
+
+    failed_log = {
+        **log,
+        "result": "fail"
+    }
+
+    assert not profile.update_if_trusted(
+        failed_log,
+        suspicious=False
+    )
+
+    print("[OK] Неудачный вход исключён из обучения")
+
+    disabled_log = {
+        **log,
+        "disabled_at": "2026-01-01T00:00:00+00:00"
+    }
+
+    assert not profile.update_if_trusted(
+        disabled_log,
+        suspicious=False,
+        approved=True
+    )
+
+    print("[OK] Отключённый аккаунт исключён из обучения")
+
+    approved_log = {
+        **log,
+        "id": 2,
+        "timestamp": "2026-01-04T00:00:00+00:00"
+    }
+
+    assert profile.update_if_trusted(
+        approved_log,
+        suspicious=True,
+        approved=True
+    )
+
+    assert profile.total_logins == 2
+
+    print("[OK] Одобренный вход обновляет профиль")
+
+    normal_log = {
+        **log,
+        "id": 3,
+        "timestamp": "2026-01-05T08:00:00+00:00"
+    }
+
+    assert profile.update_if_trusted(
+        normal_log,
+        suspicious=False
+    )
+
+    assert profile.total_logins == 3
+
+    print("[OK] Адаптивное обучение")
+
+    for number in range(17):
+        next_log = {
+            **normal_log,
+            "id": 4 + number,
+            "timestamp": (
+                parse_time(normal_log["timestamp"])
+                + timedelta(days=number + 1)
+            ).isoformat()
+        }
+
+        profile.update_if_trusted(
+            next_log,
+            suspicious=False
+        )
+
+        if profile.total_logins == 8:
+            assert profile.confidence == "medium"
+
+    assert profile.total_logins == 20
+    assert profile.confidence == "high"
+
+    print("[OK] Уровни уверенности профиля")
+
+    print("\nВсе тесты профилей пройдены!")
+
+def test_context_profiles():
+    context = ContextProfiles()
+
+    log = {
+        "user_id": 1,
+        "department": "Склад",
+        "role": "Кладовщик",
+        "timestamp": "2026-01-05T08:00:00+00:00",
+        "result": "success",
+        "ip_address": "10.30.1.15",
+        "device_type": "Терминал",
+        "disabled_at": None
+    }
+
+    assert context.update(log, learning=True)
+
+    assert context.get_department("Склад").total_logins == 1
+    assert context.get_role("Кладовщик").total_logins == 1
+    assert context.get_peer("Склад", "Кладовщик").total_logins == 1
+
+    print("[OK] Три вида групповых профилей")
+
+    assert not context.update(log, suspicious=True)
+    assert context.get_role("Кладовщик").total_logins == 1
+
+    print("[OK] Подозрительный вход исключён из обучения")
+
+    assert context.update(
+        {**log, "user_id": 2},
+        suspicious=True,
+        approved=True
+    )
+
+    assert context.get_role("Кладовщик").total_logins == 2
+    assert len(context.members[("role", "Кладовщик")]) == 2
+
+    print("[OK] Обучение после одобрения дежурным")
+    print("[OK] Учёт участников группы")
+
+    print("\nВсе тесты групповых профилей пройдены!")
+
+def test_scoring():
+    assert brute_force_points(20) == 65
+    assert brute_force_points(4) == 0
+    assert calculate_score([make_reason('new_subnet')])['risk_score'] == 25
+    assert calculate_score([make_reason('disabled_account'), make_reason('new_subnet')])['risk_score'] == 100
+    print('Scoring tests OK')
+
+def test_attack_patterns():
+    start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+
+    def check(detector, i, minute, user, ip, result="fail"):
+        log = {
+            "id": i,
+            "user_id": user,
+            "ip_address": ip,
+            "result": result
+        }
+        reasons, ids = detector.check(
+            log, start + timedelta(minutes=minute)
+        )
+        return {r["rule_id"] for r in reasons}, ids
+
+    detector = AttackDetector(dynamic=True)
+
+    for i in range(8):
+        rules, ids = check(detector, i, i, i, "192.0.2.10")
+
+    assert "password_spraying" in rules
+    assert len(ids) == 8
+    print("[OK] Распыление пароля")
+
+    rules, _ = check(detector, 20, 40, 1, "192.0.2.10", "success")
+    assert "spray_success" in rules
+    print("[OK] Успешный вход с адреса распыления")
+
+    rules, _ = check(detector, 21, 128, 1, "192.0.2.10", "success")
+    assert "spray_success" not in rules
+    print("[OK] Ограничение периода действия угрозы")
+
+    detector = AttackDetector(dynamic=True)
+
+    for i in range(12):
+        check(detector, i, i, i, "10.20.1.10", "success")
+
+    for i in range(8):
+        rules, _ = check(detector, 12 + i, 12 + i, i, "10.20.1.10")
+        assert "password_spraying" not in rules
+
+    print("[OK] Учёт доли неудачных входов")
+
+    detector = AttackDetector(dynamic=True)
+
+    for i in range(6):
+        rules, ids = check(detector, i, i * 40, 1, f"192.0.2.{i + 1}")
+
+    assert "slow_brute_force" in rules
+    assert len(ids) == 6
+    print("[OK] Медленный перебор с разных IP")
+
+    detector = AttackDetector(dynamic=True)
+    rules, _ = check(detector, 1, 0, 1, "10.20.1.10")
+    assert not rules
+    print("[OK] Одиночная ошибка не считается атакой")
+
+    print("\nВсе тесты обнаружения атак пройдены!")
+
 if __name__ == "__main__":
     with open(ROOT / "data" / "scenarios.json", encoding="utf-8") as file:
         data = json.load(file)
@@ -244,3 +491,11 @@ if __name__ == "__main__":
 
     evaluate(logs, events, data)
     control_test()
+
+    test_profiles()
+
+    test_context_profiles()
+
+    test_scoring()
+
+    test_attack_patterns()
