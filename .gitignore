@@ -9,3 +9,11 @@ data/raw/*.log
 *.sqlite
 *.db
 .DS_Store
+.idea/
+.venv/
+__pycache__/
+*.pyc
+data/*.db
+data/*.db-journal
+data/*.db-wal
+data/*.db-shm
