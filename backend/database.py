@@ -6,11 +6,19 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import csv
 import json
+import os
 import sqlite3
+
 
 ROOT = Path(__file__).resolve().parent.parent
 
-DB_PATH = ROOT / "data" / "vahter.db"
+DB_PATH = Path(
+    os.environ.get(
+        "DB_PATH",
+        str(ROOT / "data" / "vahter.db")
+    )
+)
+
 
 def get_connection():
     DB_PATH.parent.mkdir(

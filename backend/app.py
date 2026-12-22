@@ -1,9 +1,11 @@
 
 import json
+import os
 from collections import Counter
 from contextlib import closing
 from dataclasses import asdict
-from http.server import HTTPServer, BaseHTTPRequestHandler
+from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+from urllib.parse import urlsplit
 
 from backend import database as db
 from backend.analyzer import (
@@ -64,10 +66,17 @@ def prepare_data():
 
 
 class Handler(BaseHTTPRequestHandler):
+
     def respond(self, data, status=200):
-        body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+        body = json.dumps(
+            data, ensure_ascii=False
+        ).encode("utf-8")
+
         self.send_response(status)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header(
+            "Content-Type",
+            "application/json; charset=utf-8"
+        )
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -76,13 +85,20 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/results":
             self.respond({
                 **self.server.data,
-                "feedback": db.get_feedback_records(ALGORITHM_VERSION)
+                "feedback": db.get_feedback_records(
+                    ALGORITHM_VERSION
+                )
             })
 
         elif self.path in ("/", "/index.html"):
             body = (db.ROOT / "index.html").read_bytes()
+
             self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header(
+                "Content-Type",
+                "text/html; charset=utf-8"
+            )
+            self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
 
@@ -94,16 +110,26 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(404)
             return
 
-        if (
-            self.headers.get("Origin") not in
-            (None, "http://127.0.0.1:8000")
-            or self.headers.get_content_type() != "application/json"
-        ):
-            self.send_error(403)
+        origin = self.headers.get("Origin")
+        host = self.headers.get("Host", "")
+
+        if origin:
+            parsed = urlsplit(origin)
+
+            if (
+                parsed.scheme not in ("http", "https")
+                or parsed.netloc != host
+            ):
+                self.send_error(403)
+                return
+
+        if self.headers.get_content_type() != "application/json":
+            self.send_error(415)
             return
 
         try:
             size = int(self.headers.get("Content-Length", 0))
+
             if not 0 < size <= 8192:
                 raise ValueError("Invalid request size")
 
@@ -119,7 +145,8 @@ class Handler(BaseHTTPRequestHandler):
                 db.clear_feedback(incident_id)
             else:
                 db.save_feedback(
-                    incident_id, status,
+                    incident_id,
+                    status,
                     reason=data.get("reason"),
                     comment=data.get("comment")
                 )
@@ -131,14 +158,20 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    db.init_db()
+    db.import_data()
 
-    with HTTPServer(("127.0.0.1", 8000), Handler) as server:
+    port = int(os.environ.get("PORT", "8000"))
+
+    with ThreadingHTTPServer(
+        ("0.0.0.0", port), Handler
+    ) as server:
+
         server.data = prepare_data()
         server.incident_ids = {
             e["id"] for e in server.data["incidents"]
         }
 
         print("CLEANIES", ALGORITHM_VERSION)
-        print("http://127.0.0.1:8000")
+        print(f"Server listening on port {port}")
+
         server.serve_forever()
