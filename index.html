@@ -388,77 +388,120 @@ const halfHour=t=>Math.floor((t%D)/(30*MIN));
 /* rows: [{t,user,ok,ip,dev,sc?}]  accounts: {user:{role,dept,disabledAt?}} */
 function analyze(rows,accounts,cfg){
   cfg=cfg||DEFAULTS;const W=cfg.w;
+  const seriesWin=(cfg.seriesWindowMin||10)*MIN;
+  const sprayWin=(cfg.sprayWindowMin||30)*MIN;
+  const slowWin=(cfg.slowWindowHours||24)*H;
   rows=rows.map((r,i)=>({...r,i})).sort((a,b)=>a.t-b.t||a.i-b.i);
   if(!rows.length)return{events:[],rows,start:0,learnEnd:0,end:0};
   const start=Math.floor(rows[0].t/D)*D,learnEnd=start+cfg.learnDays*D;
-  // 1. эпизоды: попытки одной записи с одного адреса с паузой не больше 10 минут
-  const eps=[],open=new Map();
-  for(const r of rows){const k=r.user+'|'+r.ip;let e=open.get(k);
-    if(!e||r.t-e.end>10*MIN){e={user:r.user,ip:r.ip,start:r.t,end:r.t,rows:[]};open.set(k,e);eps.push(e)}
-    e.rows.push(r);e.end=r.t}
-  // 2. распыление: один адрес, много разных записей, в основном ошибки, окно 30 минут
-  const byIp=new Map();for(const r of rows){if(!byIp.has(r.ip))byIp.set(r.ip,[]);byIp.get(r.ip).push(r)}
-  const sprays=[];
-  for(const [ip,rs] of byIp){let a=0,cur=null;
-    for(let b=0;b<rs.length;b++){while(rs[b].t-rs[a].t>30*MIN)a++;
-      if(b-a+1<cfg.sprayMin)continue;
-      const w=rs.slice(a,b+1),bad=w.filter(r=>!r.ok),u=new Set(bad.map(r=>r.user));
-      if(u.size>=cfg.sprayMin&&bad.length/w.length>.6){
-        if(cur&&rs[a].t<=cur.end+30*MIN)cur.end=rs[b].t;else{cur={ip,start:rs[a].t,end:rs[b].t};sprays.push(cur)}}}}
-  for(const s of sprays)s.rows=byIp.get(s.ip).filter(r=>r.t>=s.start&&r.t<=s.end);
-  // 3. последовательный проход: запись сравнивается только со своим прошлым
-  const prof=new Map(),dept=new Map(),events=[],fails=new Map(),slowAt=new Map();
+  const prof=new Map(),dept=new Map(),userFails=new Map(),slowAt=new Map();
+  const pairFails=new Map(),ipState=new Map(),openCards=new Map(),events=[];
   const mk=()=>({n:0,half:new Array(48).fill(0),we:0,nets:new Map(),devs:new Map(),last:0});
   const get=(m,k)=>{if(!m.has(k))m.set(k,mk());return m.get(k)};
-  const near=(p,hh)=>{let s=0;for(let k=-3;k<=3;k++)s+=p.half[(hh+k+48)%48];return s};
-  for(const e of eps){
-    const acc=accounts[e.user]||{},P=get(prof,e.user),G=get(dept,acc.dept||'—');
-    const bad=e.rows.filter(r=>!r.ok),good=e.rows.filter(r=>r.ok),okRow=good[0],at=okRow?okRow.t:e.start,s=[];
-    const add=(k,text)=>s.push({k,pts:W[k],text});
-    const off=acc.disabledAt&&at>=acc.disabledAt;
-    if(off)add('disabled','Доступ отключён '+fD(acc.disabledAt)+' в '+fT(acc.disabledAt)+', попытка '+fD(at)+' в '+fT(at));
-    if(bad.length>=cfg.seriesMin){const m=Math.max(1,Math.round((bad[bad.length-1].t-bad[0].t)/MIN));
-      add('series',plural(bad.length,'неуспешная попытка','неуспешные попытки','неуспешных попыток')+' за '+m+' мин');
-      if(okRow&&okRow.t>bad[cfg.seriesMin-1].t)add('seriesOk','После серии ошибок вход удался в '+fT(okRow.t))}
-    // счётчик ошибок за сутки
-    if(bad.length){let f=(fails.get(e.user)||[]).filter(t=>t>e.end-D);f=f.concat(bad.map(r=>r.t));fails.set(e.user,f);
-      if(bad.length<cfg.seriesMin&&f.length>=cfg.slowMin&&e.end-(slowAt.get(e.user)||0)>D){slowAt.set(e.user,e.end);
-        add('slow',plural(f.length,'ошибка','ошибки','ошибок')+' за сутки с большими паузами между попытками')}}
-    const thin=P.n<8,B=thin?G:P,hh=halfHour(at),wd=new Date(at).getUTCDay(),isWe=wd===0||wd===6;
+  const near=(p,hh)=>{let sum=0;for(let k=-3;k<=3;k++)sum+=p.half[(hh+k+48)%48];return sum};
+  for(const r of rows){
+    const k=r.user+"|"+r.ip,acc=accounts[r.user]||{};
+    const P=get(prof,r.user),G=get(dept,acc.dept||"—");
+    // 1. скользящее окно по IP (каузальное обнаружение распыления)
+    let ips=ipState.get(r.ip);
+    if(!ips){ips={win:[],active:false,sprayStart:0,sprayEnd:0,detectedAt:0,rows:[],users:new Set(),ev:null};ipState.set(r.ip,ips)}
+    ips.win.push(r);
+    while(ips.win.length&&r.t-ips.win[0].t>sprayWin)ips.win.shift();
+    if(ips.win.length>=cfg.sprayMin){
+      const bad=ips.win.filter(x=>!x.ok),u=new Set(bad.map(x=>x.user));
+      if(u.size>=cfg.sprayMin&&bad.length/ips.win.length>.6){
+        if(ips.active&&ips.win[0].t<=ips.sprayEnd+sprayWin){
+          ips.sprayEnd=r.t;
+          if(!ips.rows.includes(r))ips.rows.push(r);
+          for(const x of u)ips.users.add(x);
+          if(ips.ev){ips.ev.end=r.t;ips.ev.users=[...ips.users];ips.ev.rows=ips.rows.slice();
+            const bcnt=ips.rows.filter(x=>!x.ok).length;
+            ips.ev.signs=[{k:"spray",pts:W.spray,text:plural(ips.users.size,"запись","записи","записей")+" с одного адреса за "+Math.max(1,Math.round((ips.sprayEnd-ips.sprayStart)/MIN))+" мин, "+plural(bcnt,"ошибка","ошибки","ошибок")}];
+            ips.ev.entered=ips.ev.entered||r.ok}
+        }else{
+          ips.active=true;ips.sprayStart=ips.win[0].t;ips.detectedAt=r.t;ips.sprayEnd=r.t;
+          ips.rows=ips.win.slice();ips.users=u;ips.ev=null;
+          if(r.t>=learnEnd){
+            const score=Math.min(100,W.spray),bcnt=ips.rows.filter(x=>!x.ok).length;
+            ips.ev={id:"spray|"+r.ip+"|"+ips.sprayStart,kind:"spray",user:"",ip:r.ip,dev:ips.rows[0].dev,
+              t:ips.detectedAt,start:ips.sprayStart,detectedAt:ips.detectedAt,end:ips.sprayEnd,
+              entered:ips.rows.some(x=>x.ok),
+              signs:[{k:"spray",pts:W.spray,text:plural(ips.users.size,"запись","записи","записей")+" с одного адреса за "+Math.max(1,Math.round((ips.sprayEnd-ips.sprayStart)/MIN))+" мин, "+plural(bcnt,"ошибка","ошибки","ошибок")}],
+              score,level:score>=cfg.high?"high":score>=cfg.medium?"medium":"low",users:[...ips.users],rows:ips.rows.slice()};
+            events.push(ips.ev)}
+        }
+      }
+    }
+    const sp=ips.active&&r.t>=ips.sprayStart&&r.t<=ips.sprayEnd+2*H;
+    // 2. скользящее окно неудачных попыток для пары (user, ip)
+    let pf=pairFails.get(k);
+    if(!pf){pf={rows:[]};pairFails.set(k,pf)}
+    pf.rows=pf.rows.filter(x=>r.t-x.t<=seriesWin);
+    if(!r.ok)pf.rows.push(r);
+    const badCnt=pf.rows.length;
+    // 3. оценка риска строго по информации, доступной к r.t
+    const s=[],add=(key,text)=>s.push({k:key,pts:W[key],text});
+    const off=acc.disabledAt&&r.t>=acc.disabledAt;
+    if(off)add("disabled","Доступ отключён "+fD(acc.disabledAt)+" в "+fT(acc.disabledAt)+", попытка "+fD(r.t)+" в "+fT(r.t));
+    let seriesStart=r.t;
+    if(badCnt>=cfg.seriesMin){
+      seriesStart=pf.rows[0].t;
+      const m=Math.max(1,Math.round((pf.rows[badCnt-1].t-seriesStart)/MIN));
+      add("series",plural(badCnt,"неуспешная попытка","неуспешные попытки","неуспешных попыток")+" за "+m+" мин");
+      if(r.ok)add("seriesOk","После серии ошибок вход удался в "+fT(r.t))}
+    if(!r.ok){
+      let uf=(userFails.get(r.user)||[]).filter(t=>r.t-t<=slowWin);
+      uf.push(r.t);userFails.set(r.user,uf);
+      if(badCnt<cfg.seriesMin&&uf.length>=cfg.slowMin&&r.t-(slowAt.get(r.user)||0)>D){
+        slowAt.set(r.user,r.t);
+        add("slow",plural(uf.length,"ошибка","ошибки","ошибок")+" за сутки с большими паузами между попытками")}
+    }
+    const thin=P.n<8,B=thin?G:P,hh=halfHour(r.t),wd=new Date(r.t).getUTCDay(),isWe=wd===0||wd===6;
     if(B.n>=8){const c=near(B,hh);
-      if(c/B.n<.02)add('time',(thin?'У отдела':'У записи')+' входов около '+fT(at)+': '+c+' из '+B.n);
-      else if(isWe&&!B.we&&B.n>=15)add('time','Выходной день, а раньше '+(thin?'отдел':'запись')+' в выходные не входил'+(thin?'':'а'))}
+      if(c/B.n<.02)add("time",(thin?"У отдела":"У записи")+" входов около "+fT(r.t)+": "+c+" из "+B.n);
+      else if(isWe&&!B.we&&B.n>=15)add("time","Выходной день, а раньше "+(thin?"отдел":"запись")+" в выходные не входил"+(thin?"":"а"))}
     if(P.n>=3){
-      if(!P.nets.has(net(e.ip)))add('subnet',net(e.ip)+' не встречалась ни разу за '+plural(P.n,'вход','входа','входов'));
-      if(!P.nets.has(net(e.ip))&&!internal(e.ip))add('external','Адрес '+e.ip+' не относится к сетям 10.0.0.0/8');
-      const dv=(okRow||e.rows[0]).dev;
-      if(!P.devs.has(dv))add('device',dv+', раньше: '+[...P.devs.keys()].join(', '));
-      const gap=(e.start-P.last)/D;if(okRow&&gap>=cfg.idleDays)add('idle',plural(Math.floor(gap),'день','дня','дней')+' без входов, последний был '+fD(P.last))}
-    const sp=sprays.find(x=>x.ip===e.ip&&at>=x.start&&at<=x.end+2*H);
-    if(sp&&okRow)add('sprayOk','С '+e.ip+' в это же время перебирали другие записи');
-    let score=s.reduce((a,x)=>a+x.pts,0);
-    let capped=false;
-    score=Math.min(100,score);
-    const lv=score>=cfg.high?'high':score>=cfg.medium?'medium':'low';
-    // ошибки внутри распыления показываем одним событием по адресу, а не десятками строк
-    const hidden=sp&&!okRow;
-    if(s.length&&e.start>=learnEnd&&!hidden)events.push({id:e.user+'|'+e.ip+'|'+e.start,kind:'login',user:e.user,ip:e.ip,dev:(okRow||e.rows[0]).dev,t:at,start:e.start,end:e.end,entered:!!okRow,signs:s,score,level:lv,capped,thin,rows:e.rows,
-      snap:{n:P.n,half:P.half.slice(),nets:[...P.nets],devs:[...P.devs],last:P.last}});
-    // 4. профиль учим только на входах без высокого риска, чтобы атакующий не «приучил» систему
-    if(okRow&&!off&&(lv!=='high'||!s.length))for(const q of[P,G])for(const r of good){q.n++;q.half[halfHour(r.t)]++;const w=new Date(r.t).getUTCDay();if(w===0||w===6)q.we++;
-      q.nets.set(net(r.ip),(q.nets.get(net(r.ip))||0)+1);q.devs.set(r.dev,(q.devs.get(r.dev)||0)+1);q.last=r.t}
+      if(!P.nets.has(net(r.ip)))add("subnet",net(r.ip)+" не встречалась ни разу за "+plural(P.n,"вход","входа","входов"));
+      if(!P.nets.has(net(r.ip))&&!internal(r.ip))add("external","Адрес "+r.ip+" не относится к сетям 10.0.0.0/8");
+      if(!P.devs.has(r.dev))add("device",r.dev+", раньше: "+[...P.devs.keys()].join(", "));
+      const gap=(r.t-P.last)/D;
+      if(r.ok&&gap>=cfg.idleDays)add("idle",plural(Math.floor(gap),"день","дня","дней")+" без входов, последний был "+fD(P.last))}
+    if(sp&&r.ok)add("sprayOk","С "+r.ip+" в это же время перебирали другие записи");
+    const score=Math.min(100,s.reduce((a,x)=>a+x.pts,0));
+    const lv=score>=cfg.high?"high":score>=cfg.medium?"medium":"low";
+    const hidden=sp&&!r.ok;
+    // 4. отдельное объединение записей в карточки инцидентов
+    if(s.length&&r.t>=learnEnd&&!hidden){
+      if(!r.ok){
+        const prev=openCards.get(k);
+        if(prev&&r.t-prev.end<D){
+          if(!prev.rows.includes(r))prev.rows.push(r);
+          prev.end=r.t;
+          if(score>prev.score){prev.score=score;prev.level=lv;prev.signs=s;prev.detectedAt=r.t;prev.t=r.t}
+        }else{
+          const ev={id:r.user+"|"+r.ip+"|"+r.t,kind:"login",user:r.user,ip:r.ip,dev:r.dev,
+            t:r.t,start:badCnt>=cfg.seriesMin?seriesStart:r.t,detectedAt:r.t,end:r.t,
+            entered:false,signs:s,score,level:lv,capped:false,thin,
+            rows:badCnt>=cfg.seriesMin?pf.rows.slice():[r],
+            snap:{n:P.n,half:P.half.slice(),nets:[...P.nets],devs:[...P.devs],last:P.last}};
+          openCards.set(k,ev);events.push(ev)}
+      }else{
+        const rowsForCard=badCnt>=cfg.seriesMin?pf.rows.concat([r]):[r];
+        events.push({id:r.user+"|"+r.ip+"|"+r.t,kind:"login",user:r.user,ip:r.ip,dev:r.dev,
+          t:r.t,start:badCnt>=cfg.seriesMin?seriesStart:r.t,detectedAt:r.t,end:r.t,
+          entered:true,signs:s,score,level:lv,capped:false,thin,rows:rowsForCard,
+          snap:{n:P.n,half:P.half.slice(),nets:[...P.nets],devs:[...P.devs],last:P.last}});
+        pf.rows=[];openCards.delete(k)}
+    }else if(r.ok){pf.rows=[]}
+    // 5. обновление поведенческого профиля только ПОСЛЕ оценки записи
+    if(r.ok&&!off&&(lv!=="high"||!s.length)){
+      for(const q of[P,G]){
+        q.n++;q.half[halfHour(r.t)]++;
+        if(isWe)q.we++;
+        q.nets.set(net(r.ip),(q.nets.get(net(r.ip))||0)+1);
+        q.devs.set(r.dev,(q.devs.get(r.dev)||0)+1);
+        q.last=r.t}}
   }
-  for(const s of sprays){if(s.start<learnEnd)continue;const bad=s.rows.filter(r=>!r.ok),u=new Set(bad.map(r=>r.user));
-    const score=Math.min(100,W.spray);
-    events.push({id:'spray|'+s.ip+'|'+s.start,kind:'spray',user:'',ip:s.ip,dev:s.rows[0].dev,t:s.start,start:s.start,end:s.end,entered:s.rows.some(r=>r.ok),
-      signs:[{k:'spray',pts:W.spray,text:plural(u.size,'запись','записи','записей')+' с одного адреса за '+Math.max(1,Math.round((s.end-s.start)/MIN))+' мин, '+plural(bad.length,'ошибка','ошибки','ошибок')}],
-      score,level:score>=cfg.high?'high':score>=cfg.medium?'medium':'low',users:[...u],rows:s.rows})}
-  // 5. неудачные попытки одной записи с одного адреса в пределах суток показываем одной карточкой
-  const lastFail=new Map(),drop=new Set();events.sort((a,b)=>a.start-b.start);
-  for(const e of events){if(e.kind!=='login'||e.entered)continue;const k=e.user+'|'+e.ip,p=lastFail.get(k);
-    if(p&&e.start-p.end<D){p.rows=p.rows.concat(e.rows);p.end=e.end;drop.add(e);
-      if(e.score>p.score){p.score=e.score;p.level=e.level;p.signs=e.signs;p.capped=e.capped;p.t=e.t}}else lastFail.set(k,e)}
-  for(let i=events.length;i--;)if(drop.has(events[i]))events.splice(i,1);
   events.sort((a,b)=>b.t-a.t);
   return{events,rows,start,learnEnd,end:rows[rows.length-1].t}
 }
