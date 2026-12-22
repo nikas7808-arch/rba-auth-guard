@@ -587,21 +587,162 @@ function evaluate(res,scenarios){
     precision,recall,f1,unit:"scenario_vs_normal_logins",
     night:night.length,nightFlagged:night.filter(r=>fpHigh.has(r.i)).length,nightSc}
 }
-function parseCSV(text){
-  const L=text.replace(/^\uFEFF/,'').split(/\r?\n/).filter(x=>x.trim());if(L.length<2)throw Error('В файле нет строк с данными');
-  const sep=L[0].includes(';')?';':L[0].includes('\t')?'\t':',';const hd=L[0].split(sep).map(x=>x.trim().replace(/"/g,'').toLowerCase());
-  const f=(...n)=>hd.findIndex(h=>n.includes(h));
-  const c={t:f('time','timestamp','время','дата'),u:f('user','account','login','запись','учётная запись','учетная запись'),r:f('result','status','результат'),ip:f('ip','ip-адрес','address','адрес'),d:f('device','устройство','тип устройства')};
-  const miss=Object.entries({t:'time',u:'user',r:'result',ip:'ip',d:'device'}).filter(([k])=>c[k]<0).map(x=>x[1]);
-  if(miss.length)throw Error('Не найдены столбцы: '+miss.join(', '));
-  const rows=[];let skipped=0;
-  for(const l of L.slice(1)){const v=l.split(sep).map(x=>x.trim().replace(/^"|"$/g,''));
-    const m=/^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)(?::(\d\d))?/.exec(v[c.t]||'');
-    if(!m||!v[c.u]||!/^\d+\.\d+\.\d+\.\d+$/.test(v[c.ip]||'')){skipped++;continue}
-    rows.push({t:Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5],+(m[6]||0)),user:v[c.u],ok:/^(success|ok|1|true|успех|успешно)$/i.test(v[c.r]),ip:v[c.ip],dev:v[c.d]||'неизвестно'})}
-  if(!rows.length)throw Error('Не удалось прочитать ни одной строки. Время нужно в виде 2026-12-20 08:15:00');
-  return{rows,skipped}
+
+function parseCSV(text) {
+    const L = text.replace(/^\uFEFF/, '')
+        .split(/\r?\n/)
+        .filter(x => x.trim());
+
+    if (L.length < 2) {
+        throw Error('В файле нет строк с данными');
+    }
+
+    const sep = L[0].includes(';') ? ';' :
+                L[0].includes('\t') ? '\t' : ',';
+
+    const hd = L[0].split(sep)
+        .map(x => x.trim().replace(/"/g, '').toLowerCase());
+
+    const f = (...n) => hd.findIndex(h => n.includes(h));
+
+    const c = {
+        t: f('time', 'timestamp', 'время', 'дата'),
+        u: f('user', 'account', 'login', 'запись',
+             'учётная запись', 'учетная запись'),
+        r: f('result', 'status', 'результат'),
+        ip: f('ip', 'ip-адрес', 'address', 'адрес'),
+        d: f('device', 'устройство', 'тип устройства')
+    };
+
+    const miss = Object.entries({
+        t: 'time',
+        u: 'user',
+        r: 'result',
+        ip: 'ip',
+        d: 'device'
+    }).filter(([k]) => c[k] < 0).map(x => x[1]);
+
+    if (miss.length) {
+        throw Error('Не найдены столбцы: ' + miss.join(', '));
+    }
+
+    const rows = [];
+    const errors = [];
+    let skipped = 0;
+
+    function validIP(ip) {
+        const parts = ip.split('.');
+        return parts.length === 4 &&
+            parts.every(p =>
+                /^(0|[1-9]\d{0,2})$/.test(p) &&
+                Number(p) <= 255
+            );
+    }
+
+    function validDate(value) {
+        const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?$/
+            .exec(value);
+
+        if (!m) return null;
+
+        const year = +m[1];
+        const month = +m[2];
+        const day = +m[3];
+        const hour = +m[4];
+        const minute = +m[5];
+        const second = +(m[6] || 0);
+
+        const t = Date.UTC(
+            year, month - 1, day,
+            hour, minute, second
+        );
+
+        const d = new Date(t);
+
+        if (
+            d.getUTCFullYear() !== year ||
+            d.getUTCMonth() !== month - 1 ||
+            d.getUTCDate() !== day ||
+            d.getUTCHours() !== hour ||
+            d.getUTCMinutes() !== minute ||
+            d.getUTCSeconds() !== second
+        ) {
+            return null;
+        }
+
+        return t;
+    }
+
+    const success = new Set([
+        'success', 'ok', '1', 'true',
+        'успех', 'успешно'
+    ]);
+
+    const failure = new Set([
+        'fail', 'failed', 'failure', '0', 'false',
+        'ошибка', 'неудача', 'неуспешно', 'отказ'
+    ]);
+
+    for (let i = 1; i < L.length; i++) {
+        const v = L[i].split(sep)
+            .map(x => x.trim().replace(/^"|"$/g, ''));
+
+        const user = v[c.u] || '';
+        const ip = v[c.ip] || '';
+        const dev = v[c.d] || '';
+        const result = (v[c.r] || '').toLowerCase();
+        const t = validDate(v[c.t] || '');
+
+        let reason = '';
+
+        if (v.length !== hd.length) {
+            reason = 'Некорректное количество столбцов';
+        } else if (t === null) {
+            reason = 'Некорректная дата или время';
+        } else if (!user || user.length > 128) {
+            reason = 'Некорректная учётная запись';
+        } else if (!validIP(ip)) {
+            reason = 'Некорректный IPv4-адрес';
+        } else if (!success.has(result) && !failure.has(result)) {
+            reason = 'Неизвестный результат входа';
+        } else if (!dev || dev.length > 128) {
+            reason = 'Некорректный тип устройства';
+        }
+
+        if (reason) {
+            skipped++;
+            errors.push({
+                row: i + 1,
+                reason: reason
+            });
+            continue;
+        }
+
+        rows.push({
+            t: t,
+            user: user,
+            ok: success.has(result),
+            ip: ip,
+            dev: dev
+        });
+    }
+
+    if (!rows.length) {
+        throw Error(
+            'Нет корректных записей. Отклонено: ' +
+            skipped + '. ' +
+            (errors[0]?.reason || '')
+        );
+    }
+
+    return {
+        rows,
+        skipped,
+        errors,
+        total: L.length - 1
+    };
 }
+
 const api={DEFAULTS,SIGNS,analyze,evaluate,parseCSV,net,plural,fT,fD};
 if(typeof module!=='undefined')module.exports=api;else root.Engine=api;
 })(typeof self!=='undefined'?self:this);
