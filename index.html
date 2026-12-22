@@ -437,7 +437,7 @@ function analyze(rows,accounts,cfg){
     const sp=sprays.find(x=>x.ip===e.ip&&at>=x.start&&at<=x.end+2*H);
     if(sp&&okRow)add('sprayOk','С '+e.ip+' в это же время перебирали другие записи');
     let score=s.reduce((a,x)=>a+x.pts,0);
-    let capped=false;if(!okRow&&score>cfg.noEntryCap){score=cfg.noEntryCap;capped=true}
+    let capped=false;
     score=Math.min(100,score);
     const lv=score>=cfg.high?'high':score>=cfg.medium?'medium':'low';
     // ошибки внутри распыления показываем одним событием по адресу, а не десятками строк
