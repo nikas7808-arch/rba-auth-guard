@@ -1,68 +1,155 @@
 
 from collections import defaultdict
 
-from backend.repository import get_auth_logs
-
 from backend.profiles import (
-    UserProfile,
-    build_profiles,
-    parse_time
+    UserProfile, parse_time, is_account_disabled
 )
 
 
-def build_role_profiles(logs, learn_end):
-    profiles = {}
+class ContextProfiles:
+    def __init__(self):
+        self.profiles = {}
+        self.members = defaultdict(set)
 
-    members = defaultdict(set)
+    def update(self, log, *, suspicious=False,
+               learning=False, approved=False):
 
-    for log in logs:
         timestamp = parse_time(log["timestamp"])
 
-        if timestamp >= learn_end:
-            continue
-
         if log["result"] != "success":
-            continue
+            return False
 
-        key = (
-            log["department"],
-            log["role"]
-        )
+        if is_account_disabled(log, timestamp):
+            return False
 
-        if key not in profiles:
-            profiles[key] = UserProfile(
-                username="group",
-                role=log["role"],
-                department=log["department"]
-            )
+        if suspicious and not (learning or approved):
+            return False
 
-        profiles[key].update(log)
+        department = log["department"]
+        role = log["role"]
 
-        members[key].add(log["user_id"])
+        keys = [
+            ("department", department),
+            ("role", role),
+            ("peer", department, role)
+        ]
+
+        for key in keys:
+            if key not in self.profiles:
+                self.profiles[key] = UserProfile(
+                    username=str(key),
+                    role=role,
+                    department=department
+                )
+
+            self.profiles[key].update(log, timestamp)
+            self.members[key].add(log["user_id"])
+
+        return True
+
+    def get_department(self, department):
+        return self.profiles.get(("department", department))
+
+    def get_role(self, role):
+        return self.profiles.get(("role", role))
+
+    def get_peer(self, department, role):
+        return self.profiles.get(("peer", department, role))
+
+
+def build_context_profiles(logs, learn_end):
+    context = ContextProfiles()
+
+    if learn_end is None:
+        return context
+
+    for log in logs:
+        if parse_time(log["timestamp"]) < learn_end:
+            context.update(log, learning=True)
+
+    return context
+
+
+# Совместимость с текущим анализатором.
+def build_role_profiles(logs, learn_end):
+    context = build_context_profiles(logs, learn_end)
+
+    profiles = {
+        key[1:]: profile
+        for key, profile in context.profiles.items()
+        if key[0] == "peer"
+    }
+
+    members = {
+        key[1:]: users
+        for key, users in context.members.items()
+        if key[0] == "peer"
+    }
 
     return profiles, members
 
 
-if __name__ == "__main__":
-    logs = get_auth_logs()
+def test_context_profiles():
+    context = ContextProfiles()
 
-    _, learn_end = build_profiles(logs)
+    log = {
+        "user_id": 1,
+        "department": "Склад",
+        "role": "Кладовщик",
+        "timestamp": "2026-01-05T08:00:00+00:00",
+        "result": "success",
+        "ip_address": "10.30.1.15",
+        "device_type": "Терминал",
+        "disabled_at": None
+    }
 
-    profiles, members = build_role_profiles(
-        logs,
-        learn_end
+    assert context.update(log, learning=True)
+
+    assert context.get_department("Склад").total_logins == 1
+    assert context.get_role("Кладовщик").total_logins == 1
+    assert context.get_peer("Склад", "Кладовщик").total_logins == 1
+
+    print("[OK] Три вида групповых профилей")
+
+    assert not context.update(log, suspicious=True)
+    assert context.get_role("Кладовщик").total_logins == 1
+
+    print("[OK] Подозрительный вход исключён из обучения")
+
+    assert context.update(
+        {**log, "user_id": 2},
+        suspicious=True,
+        approved=True
     )
 
-    print(f"Ролевых профилей: {len(profiles)}")
+    assert context.get_role("Кладовщик").total_logins == 2
+    assert len(context.members[("role", "Кладовщик")]) == 2
 
-    for key, profile in profiles.items():
-        print("\n" + "-" * 40)
+    print("[OK] Обучение после одобрения дежурным")
+    print("[OK] Учёт участников группы")
 
-        print("Подразделение:", profile.department)
-        print("Роль:", profile.role)
-        print("Сотрудников:", len(members[key]))
-        print("Успешных входов:", profile.total_logins)
+    print("\nВсе тесты групповых профилей пройдены!")
 
-        print("Часы:", dict(sorted(profile.hours.items())))
-        print("Подсети:", dict(profile.subnets))
-        print("Устройства:", dict(profile.devices))
+
+if __name__ == "__main__":
+    from backend.repository import get_auth_logs
+    from backend.profiles import build_profiles
+
+    logs = get_auth_logs()
+    _, learn_end = build_profiles(logs)
+    context = build_context_profiles(logs, learn_end)
+
+    print("Записей журнала:", len(logs))
+
+    for kind, title in (
+        ("department", "Профилей подразделений"),
+        ("role", "Профилей должностей"),
+        ("peer", "Профилей коллег")
+    ):
+        count = sum(
+            key[0] == kind for key in context.profiles
+        )
+        print(f"{title}: {count}")
+
+    print("\nТестирование:\n")
+    test_context_profiles()
