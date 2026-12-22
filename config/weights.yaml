@@ -1,0 +1,12 @@
+window_minutes: 10
+thresholds:
+  medium: 35
+  high: 60
+
+weights:
+  unusual_hour_for_user: 25
+  new_subnet_24: 20
+  new_device_type: 15
+  long_inactivity_gap: 20
+  failed_burst_before_success: 40
+  inactive_or_off_day_for_role: 45
