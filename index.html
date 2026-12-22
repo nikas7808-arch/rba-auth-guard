@@ -386,22 +386,25 @@ const plural=(n,a,b,c)=>{const x=n%100,y=n%10;return n+' '+(x>10&&x<20?c:y===1?a
 const halfHour=t=>Math.floor((t%D)/(30*MIN));
 
 /* rows: [{t,user,ok,ip,dev,sc?}]  accounts: {user:{role,dept,disabledAt?}} */
-function analyze(rows,accounts,cfg){
-  cfg=cfg||DEFAULTS;const W=cfg.w;
+function analyze(rows,accounts,cfg,marks){
+  cfg=cfg||DEFAULTS;marks=marks||{};const W=cfg.w;
   const seriesWin=(cfg.seriesWindowMin||10)*MIN;
   const sprayWin=(cfg.sprayWindowMin||30)*MIN;
   const slowWin=(cfg.slowWindowHours||24)*H;
   rows=rows.map((r,i)=>({...r,i})).sort((a,b)=>a.t-b.t||a.i-b.i);
-  if(!rows.length)return{events:[],rows,start:0,learnEnd:0,end:0};
+  const baselineInfo={assumption:"conditionally_trusted",learnDays:cfg.learnDays,learnEnd:0};
+  if(!rows.length)return{events:[],quarantine:[],rows,start:0,learnEnd:0,end:0,baselineInfo};
   const start=Math.floor(rows[0].t/D)*D,learnEnd=start+cfg.learnDays*D;
-  const prof=new Map(),dept=new Map(),userFails=new Map(),slowAt=new Map();
-  const pairFails=new Map(),ipState=new Map(),openCards=new Map(),events=[];
+  baselineInfo.learnEnd=learnEnd;
+  const prof=new Map(),dept=new Map(),roleProf=new Map(),userFails=new Map(),slowAt=new Map();
+  const pairFails=new Map(),ipState=new Map(),openCards=new Map(),events=[],quarantine=[];
   const mk=()=>({n:0,half:new Array(48).fill(0),we:0,nets:new Map(),devs:new Map(),last:0});
   const get=(m,k)=>{if(!m.has(k))m.set(k,mk());return m.get(k)};
   const near=(p,hh)=>{let sum=0;for(let k=-3;k<=3;k++)sum+=p.half[(hh+k+48)%48];return sum};
+  const conf=n=>n>=20?"high":n>=8?"medium":"low";
   for(const r of rows){
     const k=r.user+"|"+r.ip,acc=accounts[r.user]||{};
-    const P=get(prof,r.user),G=get(dept,acc.dept||"—");
+    const P=get(prof,r.user),G=get(dept,acc.dept||"—"),RP=get(roleProf,acc.role||"—");
     // 1. скользящее окно по IP (каузальное обнаружение распыления)
     let ips=ipState.get(r.ip);
     if(!ips){ips={win:[],active:false,sprayStart:0,sprayEnd:0,detectedAt:0,rows:[],users:new Set(),ev:null};ipState.set(r.ip,ips)}
@@ -440,6 +443,7 @@ function analyze(rows,accounts,cfg){
     if(!r.ok)pf.rows.push(r);
     const badCnt=pf.rows.length;
     // 3. оценка риска строго по информации, доступной к r.t
+    const isLearn=r.t<learnEnd;
     const s=[],add=(key,text)=>s.push({k:key,pts:W[key],text});
     const off=acc.disabledAt&&r.t>=acc.disabledAt;
     if(off)add("disabled","Доступ отключён "+fD(acc.disabledAt)+" в "+fT(acc.disabledAt)+", попытка "+fD(r.t)+" в "+fT(r.t));
@@ -456,10 +460,16 @@ function analyze(rows,accounts,cfg){
         slowAt.set(r.user,r.t);
         add("slow",plural(uf.length,"ошибка","ошибки","ошибок")+" за сутки с большими паузами между попытками")}
     }
-    const thin=P.n<8,B=thin?G:P,hh=halfHour(r.t),wd=new Date(r.t).getUTCDay(),isWe=wd===0||wd===6;
-    if(B.n>=8){const c=near(B,hh);
-      if(c/B.n<.02)add("time",(thin?"У отдела":"У записи")+" входов около "+fT(r.t)+": "+c+" из "+B.n);
-      else if(isWe&&!B.we&&B.n>=15)add("time","Выходной день, а раньше "+(thin?"отдел":"запись")+" в выходные не входил"+(thin?"":"а"))}
+    let coldStart="none",B=P,bLabel="У записи",bNoun="запись";
+    if(P.n<8){
+      if(G.n>=8){coldStart="dept";B=G;bLabel="У отдела";bNoun="отдел"}
+      else if(RP.n>=8){coldStart="role";B=RP;bLabel="У роли";bNoun="роль"}
+      else{coldStart="insufficient";B=null}}
+    const thin=coldStart!=="none";
+    const hh=halfHour(r.t),wd=new Date(r.t).getUTCDay(),isWe=wd===0||wd===6;
+    if(B&&B.n>=8){const c=near(B,hh);
+      if(c/B.n<.02)add("time",bLabel+" входов около "+fT(r.t)+": "+c+" из "+B.n);
+      else if(isWe&&!B.we&&B.n>=15)add("time","Выходной день, а раньше "+bNoun+" в выходные не входил"+(coldStart==="none"||coldStart==="role"?"а":""))}
     if(P.n>=3){
       if(!P.nets.has(net(r.ip)))add("subnet",net(r.ip)+" не встречалась ни разу за "+plural(P.n,"вход","входа","входов"));
       if(!P.nets.has(net(r.ip))&&!internal(r.ip))add("external","Адрес "+r.ip+" не относится к сетям 10.0.0.0/8");
@@ -470,8 +480,11 @@ function analyze(rows,accounts,cfg){
     const score=Math.min(100,s.reduce((a,x)=>a+x.pts,0));
     const lv=score>=cfg.high?"high":score>=cfg.medium?"medium":"low";
     const hidden=sp&&!r.ok;
-    // 4. отдельное объединение записей в карточки инцидентов
-    if(s.length&&r.t>=learnEnd&&!hidden){
+    const evId=r.user+"|"+r.ip+"|"+r.t;
+    const mark=marks[evId];
+    const snap={n:P.n,confidence:conf(P.n),coldStart,half:P.half.slice(),nets:[...P.nets],devs:[...P.devs],last:P.last};
+    // 4. отдельное объединение записей в карточки инцидентов и карантин
+    if(s.length&&!isLearn&&!hidden){
       if(!r.ok){
         const prev=openCards.get(k);
         if(prev&&r.t-prev.end<D){
@@ -479,23 +492,25 @@ function analyze(rows,accounts,cfg){
           prev.end=r.t;
           if(score>prev.score){prev.score=score;prev.level=lv;prev.signs=s;prev.detectedAt=r.t;prev.t=r.t}
         }else{
-          const ev={id:r.user+"|"+r.ip+"|"+r.t,kind:"login",user:r.user,ip:r.ip,dev:r.dev,
+          const ev={id:evId,kind:"login",user:r.user,ip:r.ip,dev:r.dev,
             t:r.t,start:badCnt>=cfg.seriesMin?seriesStart:r.t,detectedAt:r.t,end:r.t,
-            entered:false,signs:s,score,level:lv,capped:false,thin,
-            rows:badCnt>=cfg.seriesMin?pf.rows.slice():[r],
-            snap:{n:P.n,half:P.half.slice(),nets:[...P.nets],devs:[...P.devs],last:P.last}};
+            entered:false,signs:s,score,level:lv,capped:false,thin,coldStart,
+            rows:badCnt>=cfg.seriesMin?pf.rows.slice():[r],snap};
           openCards.set(k,ev);events.push(ev)}
       }else{
         const rowsForCard=badCnt>=cfg.seriesMin?pf.rows.concat([r]):[r];
-        events.push({id:r.user+"|"+r.ip+"|"+r.t,kind:"login",user:r.user,ip:r.ip,dev:r.dev,
+        const ev={id:evId,kind:"login",user:r.user,ip:r.ip,dev:r.dev,
           t:r.t,start:badCnt>=cfg.seriesMin?seriesStart:r.t,detectedAt:r.t,end:r.t,
-          entered:true,signs:s,score,level:lv,capped:false,thin,rows:rowsForCard,
-          snap:{n:P.n,half:P.half.slice(),nets:[...P.nets],devs:[...P.devs],last:P.last}});
+          entered:true,signs:s,score,level:lv,capped:false,thin,coldStart,rows:rowsForCard,snap};
+        events.push(ev);
+        if(mark?.st!=="fp"){quarantine.push({id:evId,t:r.t,user:r.user,ip:r.ip,dev:r.dev,score,level:lv,signs:s,status:mark?.st||"quarantined"})}
         pf.rows=[];openCards.delete(k)}
     }else if(r.ok){pf.rows=[]}
-    // 5. обновление поведенческого профиля только ПОСЛЕ оценки записи
-    if(r.ok&&!off&&(lv!=="high"||!s.length)){
-      for(const q of[P,G]){
+    // 5. защита профиля от загрязнения: обновляем только при начальном обучении, отсутствии аномалий или подтверждённом fp
+    const isAdminApproved=r.ok&&!off&&mark?.st==="fp";
+    const isTrustedClean=r.ok&&!off&&s.length===0;
+    if(r.ok&&!off&&(isLearn||isTrustedClean||isAdminApproved)){
+      for(const q of[P,G,RP]){
         q.n++;q.half[halfHour(r.t)]++;
         if(isWe)q.we++;
         q.nets.set(net(r.ip),(q.nets.get(net(r.ip))||0)+1);
@@ -503,7 +518,7 @@ function analyze(rows,accounts,cfg){
         q.last=r.t}}
   }
   events.sort((a,b)=>b.t-a.t);
-  return{events,rows,start,learnEnd,end:rows[rows.length-1].t}
+  return{events,quarantine,rows,start,learnEnd,end:rows[rows.length-1].t,baselineInfo}
 }
 /* Сверка с разметкой */
 function evaluate(res,scenarios){
@@ -549,7 +564,7 @@ const sc=store.get('vahter-cfg',null);if(sc&&sc.w)cfg={...cfg,...sc,w:{...cfg.w,
 const F={a:'',b:'',u:'',l:new Set(['high','medium']),s:'',m:'',o:'risk'};
 const iso=t=>new Date(t).toISOString().slice(0,10),role=u=>src.acc[u]?.role||'Роль не указана',mk=e=>marks[e.id];
 const nf=n=>n.toLocaleString('ru-RU'),pct=(a,b)=>b?(100*a/b).toFixed(1).replace('.',','):'0';
-function run(){res=E.analyze(src.rows.concat(sim),src.acc,cfg);ev8=src.scen?E.evaluate(res,src.scen):null}
+function run(){res=E.analyze(src.rows.concat(sim),src.acc,cfg,marks);ev8=src.scen?E.evaluate(res,src.scen):null}
 function resetF(){F.a=iso(res.learnEnd);F.b=iso(res.end);F.u=F.s=F.m='';F.l=new Set(['high','medium']);syncF()}
 function syncF(){$('fA').value=F.a;$('fB').value=F.b;$('fA').min=$('fB').min=iso(res.learnEnd);$('fA').max=$('fB').max=iso(res.end);$('fU').value=F.u;$('fS').value=F.s;$('fM').value=F.m;$('fO').value=F.o;for(const b of $('fL').children)b.setAttribute('aria-pressed',F.l.has(b.dataset.l))}
 function pick(all){const a=F.a?Date.parse(F.a+'T00:00:00Z'):0,b=F.b?Date.parse(F.b+'T00:00:00Z')+D:Infinity,u=F.u.trim().toLowerCase();
