@@ -392,7 +392,7 @@ const halfHour=t=>Math.floor((t%D)/(30*MIN));
 
 /* rows: [{t,user,ok,ip,dev,sc?}]  accounts: {user:{role,dept,disabledAt?}} */
 function seriesPoints(cnt,cfg){
-  if(!cfg.dynamic)return cnt>=cfg.seriesMin?cfg.w.series:0;
+  if(!cfg.dynamic||!Array.isArray(cfg.seriesTiers))return cnt>=cfg.seriesMin?cfg.w.series:0;
   for(const [minN,pts] of cfg.seriesTiers)if(cnt>=minN)return pts;
   return 0}
 function applyCorrelation(signs,cfg){
@@ -514,7 +514,7 @@ function analyze(rows,accounts,cfg,marks){
     if(cfg.dynamic&&s.length&&!isLearn){
       const histA=(accumState.get(k)||[]).filter(x=>r.t-x.t<=accumWin);
       const priorSum=histA.reduce((a,x)=>a+x.pts,0);
-      accumBonus=Math.min(cfg.accumMax||20,Math.round(priorSum*(cfg.accumFactor||0.2)));
+      accumBonus=Math.min(cfg.accumMax??20,Math.round(priorSum*(cfg.accumFactor??0.2)));
       histA.push({t:r.t,pts:baseScore});
       accumState.set(k,histA)}
     const score=Math.min(100,baseScore+accumBonus);
@@ -755,7 +755,7 @@ const HOW={series:'5 и больше ошибок подряд с паузами
 const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 let t0=DATA.t0;const BASE=DATA.pack.split(';').map(x=>{const[a,u,o,i,v,s]=x.split(',').map(Number);t0+=a*1000;return{t:t0,user:DATA.U[u],ok:!!o,ip:DATA.I[i],dev:DATA.V[v],sc:s?'S'+String(s).padStart(2,'0'):''}});
 let src={rows:BASE,acc:DATA.acc,scen:DATA.scen,name:'Учебный журнал'},sim=[],cfg=structuredClone(E.DEFAULTS),marks=store.get('vahter-marks',{}),res,ev8,sel=null,shown=40,view='events',fresh='';
-const sc=store.get('vahter-cfg',null);if(sc&&sc.w)cfg={...cfg,...sc,w:{...cfg.w,...sc.w}};
+if(!marks||typeof marks!=='object'||Array.isArray(marks))marks={};const sc=store.get('vahter-cfg',null);if(sc&&sc.w&&typeof sc.w==='object')cfg={...cfg,...sc,w:{...cfg.w,...sc.w},seriesTiers:Array.isArray(sc.seriesTiers)?sc.seriesTiers:E.DEFAULTS.seriesTiers};
 const F={a:'',b:'',u:'',l:new Set(['high','medium']),s:'',m:'',o:'risk'};
 const iso=t=>new Date(t).toISOString().slice(0,10),role=u=>src.acc[u]?.role||'Роль не указана',mk=e=>marks[e.id];
 const nf=n=>n.toLocaleString('ru-RU'),pct=(a,b)=>b?(100*a/b).toFixed(1).replace('.',','):'0';
