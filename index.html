@@ -364,7 +364,12 @@ dialog{border:0;border-radius:14px;background:var(--pan);color:var(--ink);paddin
 (function(root){
 const MIN=6e4,H=36e5,D=864e5;
 const DEFAULTS={w:{series:30,seriesOk:35,time:25,subnet:25,external:10,device:15,idle:15,disabled:70,spray:70,sprayOk:45,slow:35},
-  high:60,medium:35,seriesMin:5,idleDays:7,sprayMin:8,slowMin:10,learnDays:21,noEntryCap:59};
+  high:60,medium:35,seriesMin:5,idleDays:7,sprayMin:8,slowMin:10,learnDays:21,
+  seriesWindowMin:10,sprayWindowMin:30,slowWindowHours:24,
+  accumWindowHours:24,accumFactor:0.2,accumMax:20,
+  seriesTiers:[[50,85],[20,65],[10,45],[5,30]],
+  corrGroups:{net:{keys:["subnet","external"],factor:0.5},brute:{keys:["series","slow"],factor:0.25}},
+  dynamic:true};
 const SIGNS={
  series:{name:'Серия неуспешных попыток',short:'Серия ошибок'},
  seriesOk:{name:'Успешный вход сразу после серии ошибок',short:'Вход после серии'},
@@ -386,18 +391,36 @@ const plural=(n,a,b,c)=>{const x=n%100,y=n%10;return n+' '+(x>10&&x<20?c:y===1?a
 const halfHour=t=>Math.floor((t%D)/(30*MIN));
 
 /* rows: [{t,user,ok,ip,dev,sc?}]  accounts: {user:{role,dept,disabledAt?}} */
+function seriesPoints(cnt,cfg){
+  if(!cfg.dynamic)return cnt>=cfg.seriesMin?cfg.w.series:0;
+  for(const [minN,pts] of cfg.seriesTiers)if(cnt>=minN)return pts;
+  return 0}
+function applyCorrelation(signs,cfg){
+  if(!cfg.dynamic||!cfg.corrGroups)return signs;
+  const used=new Map();
+  for(const [gn,g] of Object.entries(cfg.corrGroups)){
+    const grp=signs.filter(x=>g.keys.includes(x.k)).sort((a,b)=>b.rawPts-a.rawPts);
+    for(let i=0;i<grp.length;i++){
+      const x=grp[i];
+      if(i>0){const eff=Math.round(x.rawPts*g.factor);used.set(x,{group:gn,pts:eff,adj:eff-x.rawPts})}
+      else used.set(x,{group:gn,pts:x.rawPts,adj:0})}
+  }
+  return signs.map(x=>{const u=used.get(x);return u?{...x,group:u.group,pts:u.pts,adj:u.adj}:{...x,pts:x.rawPts,adj:0}})
+}
 function analyze(rows,accounts,cfg,marks){
-  cfg=cfg||DEFAULTS;marks=marks||{};const W=cfg.w;
+  cfg={...DEFAULTS,...(cfg||{}),w:{...DEFAULTS.w,...((cfg&&cfg.w)||{})}};
+  marks=marks||{};const W=cfg.w;
   const seriesWin=(cfg.seriesWindowMin||10)*MIN;
   const sprayWin=(cfg.sprayWindowMin||30)*MIN;
   const slowWin=(cfg.slowWindowHours||24)*H;
+  const accumWin=(cfg.accumWindowHours||24)*H;
   rows=rows.map((r,i)=>({...r,i})).sort((a,b)=>a.t-b.t||a.i-b.i);
-  const baselineInfo={assumption:"conditionally_trusted",learnDays:cfg.learnDays,learnEnd:0};
+  const baselineInfo={assumption:"conditionally_trusted",learnDays:cfg.learnDays,learnEnd:0,model:cfg.dynamic?"dynamic":"fixed"};
   if(!rows.length)return{events:[],quarantine:[],rows,start:0,learnEnd:0,end:0,baselineInfo};
   const start=Math.floor(rows[0].t/D)*D,learnEnd=start+cfg.learnDays*D;
   baselineInfo.learnEnd=learnEnd;
   const prof=new Map(),dept=new Map(),roleProf=new Map(),userFails=new Map(),slowAt=new Map();
-  const pairFails=new Map(),ipState=new Map(),openCards=new Map(),events=[],quarantine=[];
+  const pairFails=new Map(),ipState=new Map(),openCards=new Map(),accumState=new Map(),events=[],quarantine=[];
   const mk=()=>({n:0,half:new Array(48).fill(0),we:0,nets:new Map(),devs:new Map(),last:0});
   const get=(m,k)=>{if(!m.has(k))m.set(k,mk());return m.get(k)};
   const near=(p,hh)=>{let sum=0;for(let k=-3;k<=3;k++)sum+=p.half[(hh+k+48)%48];return sum};
@@ -419,7 +442,7 @@ function analyze(rows,accounts,cfg,marks){
           for(const x of u)ips.users.add(x);
           if(ips.ev){ips.ev.end=r.t;ips.ev.users=[...ips.users];ips.ev.rows=ips.rows.slice();
             const bcnt=ips.rows.filter(x=>!x.ok).length;
-            ips.ev.signs=[{k:"spray",pts:W.spray,text:plural(ips.users.size,"запись","записи","записей")+" с одного адреса за "+Math.max(1,Math.round((ips.sprayEnd-ips.sprayStart)/MIN))+" мин, "+plural(bcnt,"ошибка","ошибки","ошибок")}];
+            ips.ev.signs=[{k:"spray",rawPts:W.spray,pts:W.spray,adj:0,text:plural(ips.users.size,"запись","записи","записей")+" с одного адреса за "+Math.max(1,Math.round((ips.sprayEnd-ips.sprayStart)/MIN))+" мин, "+plural(bcnt,"ошибка","ошибки","ошибок")}];
             ips.ev.entered=ips.ev.entered||r.ok}
         }else{
           ips.active=true;ips.sprayStart=ips.win[0].t;ips.detectedAt=r.t;ips.sprayEnd=r.t;
@@ -428,8 +451,8 @@ function analyze(rows,accounts,cfg,marks){
             const score=Math.min(100,W.spray),bcnt=ips.rows.filter(x=>!x.ok).length;
             ips.ev={id:"spray|"+r.ip+"|"+ips.sprayStart,kind:"spray",user:"",ip:r.ip,dev:ips.rows[0].dev,
               t:ips.detectedAt,start:ips.sprayStart,detectedAt:ips.detectedAt,end:ips.sprayEnd,
-              entered:ips.rows.some(x=>x.ok),
-              signs:[{k:"spray",pts:W.spray,text:plural(ips.users.size,"запись","записи","записей")+" с одного адреса за "+Math.max(1,Math.round((ips.sprayEnd-ips.sprayStart)/MIN))+" мин, "+plural(bcnt,"ошибка","ошибки","ошибок")}],
+              entered:ips.rows.some(x=>x.ok),isProbability:false,
+              signs:[{k:"spray",rawPts:W.spray,pts:W.spray,adj:0,text:plural(ips.users.size,"запись","записи","записей")+" с одного адреса за "+Math.max(1,Math.round((ips.sprayEnd-ips.sprayStart)/MIN))+" мин, "+plural(bcnt,"ошибка","ошибки","ошибок")}],
               score,level:score>=cfg.high?"high":score>=cfg.medium?"medium":"low",users:[...ips.users],rows:ips.rows.slice()};
             events.push(ips.ev)}
         }
@@ -444,21 +467,23 @@ function analyze(rows,accounts,cfg,marks){
     const badCnt=pf.rows.length;
     // 3. оценка риска строго по информации, доступной к r.t
     const isLearn=r.t<learnEnd;
-    const s=[],add=(key,text)=>s.push({k:key,pts:W[key],text});
+    const rawSigns=[],add=(key,pts,text)=>rawSigns.push({k:key,rawPts:pts,pts,adj:0,text});
     const off=acc.disabledAt&&r.t>=acc.disabledAt;
-    if(off)add("disabled","Доступ отключён "+fD(acc.disabledAt)+" в "+fT(acc.disabledAt)+", попытка "+fD(r.t)+" в "+fT(r.t));
+    if(off)add("disabled",W.disabled,"Доступ отключён "+fD(acc.disabledAt)+" в "+fT(acc.disabledAt)+", попытка "+fD(r.t)+" в "+fT(r.t));
     let seriesStart=r.t;
     if(badCnt>=cfg.seriesMin){
       seriesStart=pf.rows[0].t;
       const m=Math.max(1,Math.round((pf.rows[badCnt-1].t-seriesStart)/MIN));
-      add("series",plural(badCnt,"неуспешная попытка","неуспешные попытки","неуспешных попыток")+" за "+m+" мин");
-      if(r.ok)add("seriesOk","После серии ошибок вход удался в "+fT(r.t))}
+      const spPts=seriesPoints(badCnt,cfg);
+      add("series",spPts,plural(badCnt,"неуспешная попытка","неуспешные попытки","неуспешных попыток")+" за "+m+" мин (окно "+cfg.seriesWindowMin+" мин)");
+      if(r.ok)add("seriesOk",W.seriesOk,"После серии ошибок вход удался в "+fT(r.t))}
     if(!r.ok){
       let uf=(userFails.get(r.user)||[]).filter(t=>r.t-t<=slowWin);
       uf.push(r.t);userFails.set(r.user,uf);
       if(badCnt<cfg.seriesMin&&uf.length>=cfg.slowMin&&r.t-(slowAt.get(r.user)||0)>D){
         slowAt.set(r.user,r.t);
-        add("slow",plural(uf.length,"ошибка","ошибки","ошибок")+" за сутки с большими паузами между попытками")}
+        const slPts=cfg.dynamic?W.slow+(uf.length>=50?20:uf.length>=20?10:0):W.slow;
+        add("slow",slPts,plural(uf.length,"ошибка","ошибки","ошибок")+" за "+cfg.slowWindowHours+" ч с большими паузами между попытками")}
     }
     let coldStart="none",B=P,bLabel="У записи",bNoun="запись";
     if(P.n<8){
@@ -468,16 +493,31 @@ function analyze(rows,accounts,cfg,marks){
     const thin=coldStart!=="none";
     const hh=halfHour(r.t),wd=new Date(r.t).getUTCDay(),isWe=wd===0||wd===6;
     if(B&&B.n>=8){const c=near(B,hh);
-      if(c/B.n<.02)add("time",bLabel+" входов около "+fT(r.t)+": "+c+" из "+B.n);
-      else if(isWe&&!B.we&&B.n>=15)add("time","Выходной день, а раньше "+bNoun+" в выходные не входил"+(coldStart==="none"||coldStart==="role"?"а":""))}
+      if(c/B.n<.02){
+        const tPts=cfg.dynamic&&c>0?Math.round(W.time*0.8):W.time;
+        add("time",tPts,bLabel+" входов около "+fT(r.t)+": "+c+" из "+B.n)}
+      else if(isWe&&!B.we&&B.n>=15)add("time",W.time,"Выходной день, а раньше "+bNoun+" в выходные не входил"+(coldStart==="none"||coldStart==="role"?"а":""))}
     if(P.n>=3){
-      if(!P.nets.has(net(r.ip)))add("subnet",net(r.ip)+" не встречалась ни разу за "+plural(P.n,"вход","входа","входов"));
-      if(!P.nets.has(net(r.ip))&&!internal(r.ip))add("external","Адрес "+r.ip+" не относится к сетям 10.0.0.0/8");
-      if(!P.devs.has(r.dev))add("device",r.dev+", раньше: "+[...P.devs.keys()].join(", "));
+      if(!P.nets.has(net(r.ip)))add("subnet",W.subnet,net(r.ip)+" не встречалась ни разу за "+plural(P.n,"вход","входа","входов"));
+      if(!P.nets.has(net(r.ip))&&!internal(r.ip))add("external",W.external,"Адрес "+r.ip+" не относится к сетям 10.0.0.0/8");
+      if(!P.devs.has(r.dev))add("device",W.device,r.dev+", раньше: "+[...P.devs.keys()].join(", "));
       const gap=(r.t-P.last)/D;
-      if(r.ok&&gap>=cfg.idleDays)add("idle",plural(Math.floor(gap),"день","дня","дней")+" без входов, последний был "+fD(P.last))}
-    if(sp&&r.ok)add("sprayOk","С "+r.ip+" в это же время перебирали другие записи");
-    const score=Math.min(100,s.reduce((a,x)=>a+x.pts,0));
+      if(r.ok&&gap>=cfg.idleDays){
+        const iPts=cfg.dynamic&&gap>=cfg.idleDays*2?Math.round(W.idle*1.2):W.idle;
+        add("idle",iPts,plural(Math.floor(gap),"день","дня","дней")+" без входов, последний был "+fD(P.last))}}
+    if(sp&&r.ok)add("sprayOk",W.sprayOk,"С "+r.ip+" в это же время перебирали другие записи");
+    // корреляционная корректировка связанных признаков
+    const s=applyCorrelation(rawSigns,cfg);
+    const baseScore=s.reduce((a,x)=>a+x.pts,0);
+    // ограниченное накопление риска по повторяющимся подозрительным событиям
+    let accumBonus=0;
+    if(cfg.dynamic&&s.length&&!isLearn){
+      const histA=(accumState.get(k)||[]).filter(x=>r.t-x.t<=accumWin);
+      const priorSum=histA.reduce((a,x)=>a+x.pts,0);
+      accumBonus=Math.min(cfg.accumMax||20,Math.round(priorSum*(cfg.accumFactor||0.2)));
+      histA.push({t:r.t,pts:baseScore});
+      accumState.set(k,histA)}
+    const score=Math.min(100,baseScore+accumBonus);
     const lv=score>=cfg.high?"high":score>=cfg.medium?"medium":"low";
     const hidden=sp&&!r.ok;
     const evId=r.user+"|"+r.ip+"|"+r.t;
@@ -490,23 +530,23 @@ function analyze(rows,accounts,cfg,marks){
         if(prev&&r.t-prev.end<D){
           if(!prev.rows.includes(r))prev.rows.push(r);
           prev.end=r.t;
-          if(score>prev.score){prev.score=score;prev.level=lv;prev.signs=s;prev.detectedAt=r.t;prev.t=r.t}
+          if(score>prev.score){prev.score=score;prev.level=lv;prev.signs=s;prev.accumBonus=accumBonus;prev.detectedAt=r.t;prev.t=r.t}
         }else{
           const ev={id:evId,kind:"login",user:r.user,ip:r.ip,dev:r.dev,
             t:r.t,start:badCnt>=cfg.seriesMin?seriesStart:r.t,detectedAt:r.t,end:r.t,
-            entered:false,signs:s,score,level:lv,capped:false,thin,coldStart,
+            entered:false,isProbability:false,signs:s,accumBonus,score,level:lv,capped:false,thin,coldStart,
             rows:badCnt>=cfg.seriesMin?pf.rows.slice():[r],snap};
           openCards.set(k,ev);events.push(ev)}
       }else{
         const rowsForCard=badCnt>=cfg.seriesMin?pf.rows.concat([r]):[r];
         const ev={id:evId,kind:"login",user:r.user,ip:r.ip,dev:r.dev,
           t:r.t,start:badCnt>=cfg.seriesMin?seriesStart:r.t,detectedAt:r.t,end:r.t,
-          entered:true,signs:s,score,level:lv,capped:false,thin,coldStart,rows:rowsForCard,snap};
+          entered:true,isProbability:false,signs:s,accumBonus,score,level:lv,capped:false,thin,coldStart,rows:rowsForCard,snap};
         events.push(ev);
         if(mark?.st!=="fp"){quarantine.push({id:evId,t:r.t,user:r.user,ip:r.ip,dev:r.dev,score,level:lv,signs:s,status:mark?.st||"quarantined"})}
         pf.rows=[];openCards.delete(k)}
     }else if(r.ok){pf.rows=[]}
-    // 5. защита профиля от загрязнения: обновляем только при начальном обучении, отсутствии аномалий или подтверждённом fp
+    // 5. защита профиля от загрязнения
     const isAdminApproved=r.ok&&!off&&mark?.st==="fp";
     const isTrustedClean=r.ok&&!off&&s.length===0;
     if(r.ok&&!off&&(isLearn||isTrustedClean||isAdminApproved)){
@@ -522,16 +562,30 @@ function analyze(rows,accounts,cfg,marks){
 }
 /* Сверка с разметкой */
 function evaluate(res,scenarios){
-  const lvl={low:1,medium:2,high:3},best={};let fpHigh=new Set(),fpMed=new Set();
-  for(const e of res.events)for(const r of e.rows){
-    if(r.sc){if(!best[r.sc]||e.score>best[r.sc].score)best[r.sc]=e}
-    else if(r.ok){if(e.level==='high')fpHigh.add(r.i);if(e.level==='medium')fpMed.add(r.i)}}
-  const list=scenarios.map(s=>({...s,ev:best[s.id]||null,level:best[s.id]?best[s.id].level:'none'}));
+  const best={},fpHigh=new Set(),fpMed=new Set(),fpFail=new Set();
+  let cardsAttention=0;
+  for(const e of res.events){
+    if(e.level==="high"||e.level==="medium")cardsAttention++;
+    for(const r of e.rows){
+      if(r.sc){if(!best[r.sc]||e.score>best[r.sc].score)best[r.sc]=e}
+      else if(r.ok){if(e.level==="high")fpHigh.add(r.i);if(e.level==="medium")fpMed.add(r.i)}
+      else{if(e.level==="high"||e.level==="medium")fpFail.add(r.i)}
+    }
+  }
+  const list=scenarios.map(s=>({...s,ev:best[s.id]||null,level:best[s.id]?best[s.id].level:"none"}));
   const chk=res.rows.filter(r=>r.t>=res.learnEnd&&r.ok&&!r.sc);
   const night=chk.filter(r=>{const h=new Date(r.t).getUTCHours();return h>=20||h<6});
   const nightSc=scenarios.filter(s=>res.rows.some(r=>r.sc===s.id&&r.ok&&(h=>h>=20||h<6)(new Date(r.t).getUTCHours()))).length;
-  return{list,total:list.length,found:list.filter(s=>s.level==='high'||s.level==='medium').length,high:list.filter(s=>s.level==='high').length,
-    normal:chk.length,fpHigh:fpHigh.size,fpMed:fpMed.size,night:night.length,nightFlagged:night.filter(r=>fpHigh.has(r.i)).length,nightSc}
+  const found=list.filter(s=>s.level==="high"||s.level==="medium").length;
+  const high=list.filter(s=>s.level==="high").length;
+  const missed=list.length-found;
+  const tp=found,fp=fpHigh.size+fpMed.size+fpFail.size,fn=missed;
+  const precision=(tp+fp)?tp/(tp+fp):0,recall=(tp+fn)?tp/(tp+fn):0;
+  const f1=(precision+recall)?2*precision*recall/(precision+recall):0;
+  return{list,total:list.length,found,high,missed,cardsAttention,
+    normal:chk.length,fpHigh:fpHigh.size,fpMed:fpMed.size,fpFail:fpFail.size,
+    precision,recall,f1,unit:"scenario_vs_normal_logins",
+    night:night.length,nightFlagged:night.filter(r=>fpHigh.has(r.i)).length,nightSc}
 }
 function parseCSV(text){
   const L=text.replace(/^\uFEFF/,'').split(/\r?\n/).filter(x=>x.trim());if(L.length<2)throw Error('В файле нет строк с данными');
@@ -584,9 +638,9 @@ function advise(e){const k=new Set(e.signs.map(s=>s.k));
   return e.level==='medium'?['Уточнить у владельца или руководителя','Если вход не подтвердят, сбросить пароль']:['Отдельной проверки не требует','Вернуться, если по записи появятся новые события']}
 function card(){const e=res.events.find(x=>x.id===sel),c=$('card');if(!e){c.innerHTML='<p class="mut">Выберите событие в списке, чтобы увидеть основание.</p>';return}
   const m=mk(e),mx=e.snap?Math.max(...e.snap.half,1):1,pos=(e.t%D)/D*100,L=e.rows.length>14?[...e.rows.slice(0,7),null,...e.rows.slice(-6)]:e.rows;
-  c.innerHTML=`<button id="back">К списку</button><div class="top"><div><span class="lv ${e.level}">${LV[e.level]} риск</span><h2 style="margin-top:8px;overflow-wrap:anywhere">${esc(title(e))}</h2><p class="mut">${e.kind==='spray'?E.plural(e.users.length,'запись','записи','записей')+' под ударом':esc(role(e.user))}, ${E.fD(e.t)} в ${E.fT(e.t)}</p><p>${e.entered?'<strong>Вход состоялся</strong>':'Войти не удалось'} с ${esc(e.ip)}, ${esc(e.dev)}</p></div><div class="score num">${e.score}<div class="sm mut" style="line-height:1.4;font-weight:400">из 100</div></div></div>
-<ul class="why">${e.signs.map(s=>`<li><b class="num">+${s.pts}</b><span><strong>${E.SIGNS[s.k].name}</strong><br><span class="mut">${esc(s.text)}</span></span></li>`).join('')}</ul>
-${e.capped?'<p class="sm mut">Войти не удалось, поэтому оценка ограничена средним уровнем.</p>':''}
+  c.innerHTML=`<button id="back">К списку</button><div class="top"><div><span class="lv ${e.level}">${LV[e.level]} риск</span><h2 style="margin-top:8px;overflow-wrap:anywhere">${esc(title(e))}</h2><p class="mut">${e.kind==='spray'?E.plural(e.users.length,'запись','записи','записей')+' под ударом':esc(role(e.user))}, ${E.fD(e.t)} в ${E.fT(e.t)}</p><p>${e.entered?'<strong>Вход состоялся</strong>':'Войти не удалось'} с ${esc(e.ip)}, ${esc(e.dev)}</p></div><div class="score num">${e.score}<div class="sm mut" style="line-height:1.4;font-weight:400">индекс 0–100</div></div></div>
+<ul class="why">${e.signs.map(s=>`<li><b class="num">+${s.pts}</b><span><strong>${E.SIGNS[s.k].name}</strong><br><span class="mut">${esc(s.text)}${s.adj?" (корреляция: "+s.adj+", база +"+s.rawPts+")":""}</span></span></li>`).join('')}</ul>${e.accumBonus?`<p class="sm mut">Накопленный риск за повторные события: +${e.accumBonus}</p>`:``}
+
 ${e.snap&&e.snap.n?`<h3>Когда запись входит обычно</h3><div class="day" role="img" aria-label="Обычные часы входа и время этого события ${E.fT(e.t)}">${e.snap.half.map(v=>`<i style="height:${v/mx*100}%"></i>`).join('')}<u style="left:${pos}%;--x:${pos<12?'-4px':pos>88?'-96%':'-50%'}"><span>этот вход ${E.fT(e.t)}</span></u></div><div class="ax"><span>0:00</span><span>6:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div><p class="sm mut" style="margin-top:8px">История: ${E.plural(e.snap.n,'вход','входа','входов')}. Сети: ${e.snap.nets.map(n=>esc(n[0])).join(', ')}. Устройства: ${e.snap.devs.map(n=>esc(n[0])).join(', ')}.${e.thin?' Истории мало, время сравнили с отделом.':''}</p>`:''}
 <div class="do"><h3>Что сделать дежурному</h3><ol>${advise(e).map(x=>'<li>'+esc(x)+'</li>').join('')}</ol></div>
 <h3>Решение дежурного</h3>${m?`<p style="margin-top:6px">${m.st==='fp'?'<strong>Ложное срабатывание.</strong> '+esc(m.r):'<strong>Угроза подтверждена.</strong>'} <span class="mut sm">Отмечено ${esc(m.at)}</span></p><div class="mk"><button data-a="undo">Снять отметку</button><button data-a="copy">Скопировать карточку</button></div>`:`<div class="mk"><select id="why" aria-label="Причина ложного срабатывания">${REASONS.map(r=>`<option>${r}</option>`).join('')}</select><button data-a="fp">Ложное срабатывание</button><button data-a="ok">Подтвердить угрозу</button><button data-a="copy">Скопировать карточку</button></div>`}
@@ -614,7 +668,7 @@ function proof(){if(!ev8){$('proof').innerHTML='<h2>Для этого журна
 <div class="pan"><h3>Штатные ночные входы, поднятые до высокого риска</h3><div class="bar" style="margin-top:12px"><span>Правило «ночь опасна»</span><span class="t"><i class="c-low" style="width:100%"></i></span><span class="num">${m.night}</span></div><div class="bar"><span>Вахтёр</span><span class="t"><i style="background:var(--acc);width:${Math.max(.6,m.nightFlagged/m.night*100)}%"></i></span><span class="num">${m.nightFlagged}</span></div><p class="mut sm" style="margin-top:8px">Ночь: с 20:00 до 6:00. Ночная смена входит ночью всегда, для её записей это обычное время.</p></div>
 <h3 style="margin:24px 0 10px">Три карточки из условия кейса</h3><div class="at">${three.map(s=>`<button data-e="${esc(s.ev.id)}">${esc(s.title)}<span>${esc(s.user)}, ${s.ev.score} из 100</span></button>`).join('')}</div>
 <div class="g2"><div class="pan"><h3>По типам атак</h3><div class="scroll"><table><thead><tr><th>Сценарий</th><th>Найдено</th><th>Высокий</th></tr></thead><tbody>${TYPES().map(t=>`<tr><td>${esc(t.title)}</td><td class="num">${t.L.filter(s=>s.level==='high'||s.level==='medium').length} из ${t.L.length}</td><td class="num">${t.L.filter(s=>s.level==='high').length}</td></tr>`).join('')}</tbody></table></div></div>
-<div class="pan"><h3>Чего система не видит</h3><ul style="padding-left:20px;margin:10px 0 0;display:grid;gap:10px"><li><strong>Чужие руки на своём месте.</strong> Если коллега знает пароль и входит с того же компьютера в обычное время, журнал входов ничем не отличается от нормы.</li><li><strong>Тихое пробуждение.</strong> Вход после простоя из своей сети получает только низкий риск, потому что так же выглядит возврат из отпуска.</li><li><strong>Первый ночной вызов дежурного</strong> из новой сети может получить высокий риск. Дежурный снимает его отметкой с причиной.</li><li><strong>Новые сотрудники.</strong> Пока входов меньше 8, время сравнивается с отделом.</li></ul></div></div>
+<div class="pan"><h3>Чего система не видит</h3><ul style="padding-left:20px;margin:10px 0 0;display:grid;gap:10px"><li><strong>Чужие руки на своём месте.</strong> Если коллега знает пароль и входит с того же компьютера в обычное время, журнал входов ничем не отличается от нормы.</li><li><strong>Тихое пробуждение.</strong> Вход после простоя из своей сети получает только низкий риск, потому что так же выглядит возврат из отпуска.</li><li><strong>Первый ночной вызов дежурного</strong> из новой сети может получить высокий риск. Дежурный снимает его отметкой с причиной.</li><li><strong>Новые сотрудники.</strong> Пока входов меньше 8, время сравнивается с отделом.</li></ul>${e.accumBonus?`<p class="sm mut">Накопленный риск за повторные события: +${e.accumBonus}</p>`:``}</div></div>
 <details class="pan" style="margin-top:16px"><summary><strong>Все ${m.total} сценариев</strong></summary><div class="scroll"><table><thead><tr><th>№</th><th>Сценарий</th><th>Запись</th><th>Что произошло</th><th>Оценка</th></tr></thead><tbody>${m.list.map(s=>`<tr><td>${s.id}</td><td>${esc(s.title)}</td><td>${esc(s.user||'много записей')}</td><td>${esc(s.note)}</td><td><span class="lv ${s.level}">${LV[s.level]}</span></td></tr>`).join('')}</tbody></table></div></details>`;
   for(const b of $('proof').querySelectorAll('[data-e]'))b.onclick=()=>open_(b.dataset.e)}
 function open_(id){resetF();const e=res.events.find(x=>x.id===id);if(e){F.l.add(e.level);if(e.id!==fresh)F.u=e.user||e.ip}syncF();sel=id;$('events').classList.add('open');go('events')}
