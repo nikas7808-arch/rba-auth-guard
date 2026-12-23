@@ -6,7 +6,7 @@
 
 ## Онлайн-доступ
 
-- Веб-версия (Render): `[(https://cleanies.onrender.com)]`
+- Веб-версия (Render): `https://cleanies.onrender.com`
 - Ветка деплоя: `main`
 - Команда запуска: `python -m backend.app`
 
