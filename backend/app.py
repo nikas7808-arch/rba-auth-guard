@@ -96,7 +96,7 @@ def simulate(payload, logs):
     tiers = {5: weights["brute_force"], **{n: integer(payload["brute_tiers"][str(n)], 1, 100)
                                           for n in (10, 20, 50)}}
     if list(tiers.values()) != sorted(tiers.values()):
-        raise ValueError("Баллы перебора должны не убывать")
+        raise ValueError("Баллы перебора не должны уменьшаться")
     # Separate instance of the same trusted local analyzer module.
     # No settings or incident writes to the original module/database.
     name = "backend._preview_analyzer"
@@ -227,7 +227,7 @@ def read_csv_journal(text):
                "username": ("username", "user", "пользователь", "учётная запись"),
                "result": ("result", "результат"), "ip_address": ("ip_address", "ip", "ip-адрес"),
                "device_type": ("device_type", "device", "устройство")}
-    fields = {f.strip().lower(): f for f in (reader.fieldnames or [])}
+    fields = {f.strip().lower(): f for f in (reader.fieldnames or []) if f is not None}
     mapping = {k: next((fields[x] for x in options if x in fields), None)
                for k, options in aliases.items()}
     required = ("timestamp", "username", "ip_address")
@@ -260,6 +260,7 @@ def read_csv_journal(text):
             if not 2000 <= time.year <= 2099:
                 raise ValueError("timestamp")
             ip = str(ip_address(values["ip_address"]))
+            engine.get_subnet(ip)
         except (ValueError, OverflowError):
             raise ValueError(f"Строка {number}: нужны дата/время ISO 8601 и корректный IP-адрес") from None
         result = {"success": "success", "ok": "success", "успех": "success", "вход": "success",
@@ -378,7 +379,7 @@ class Handler(BaseHTTPRequestHandler):
                        for v in (reason, comment)):
                     raise ValueError("Недопустимый текст отметки")
                 db.save_feedback(incident_id, status, reason=reason, comment=comment)
-            self.respond({"ok": True})
+            self.respond({"ok": True, "feedback": db.get_feedback_records(VERSION)})
         except ValueError as error:
             self.respond({"error": str(error)}, 400)
         except (KeyError, TypeError, csv.Error, OverflowError):

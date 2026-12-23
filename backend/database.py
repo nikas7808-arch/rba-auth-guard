@@ -902,7 +902,8 @@ def save_incidents(incidents):
                     "incident_type": event["incident_type"],
                     "event_count": event["event_count"],
                     "impact_level": event.get("impact_level"),
-                    "priority_level": event["priority_level"]
+                    "priority_level": event["priority_level"],
+                    "is_active": 1
                 }
 
                 columns = ", ".join(values)
