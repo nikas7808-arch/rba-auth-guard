@@ -6,7 +6,7 @@
 
 ## Онлайн-доступ
 
-- Веб-версия (Render): [Открыть CLEANIES]([https://cleanies.onrender.com](https://cleanies.host67.com?utm_source=chatgpt.com))
+- Веб-версия (Host67): [Открыть CLEANIES](https://cleanies.host67.com)
 - Ветка деплоя: `main`
 - Команда запуска: `python -m backend.app`
 
