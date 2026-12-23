@@ -36,7 +36,7 @@ def evaluate(logs, events, data):
 
         ids = {
             i for i, s in labels.items()
-            if s == sid and times[i] >= learn_end
+            if s == sid and i in times and times[i] >= learn_end
         }
 
         if not ids:

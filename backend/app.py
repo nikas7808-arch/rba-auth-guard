@@ -3,6 +3,7 @@ import io
 import json
 import os
 import sys
+import traceback
 from collections import Counter
 from contextlib import closing
 from dataclasses import asdict, replace
@@ -36,7 +37,8 @@ def settings(model):
 
 
 def results(model, logs, *, preview=False):
-    incidents = model.group_incidents(model.analyze(logs), logs)
+    feedback = [] if preview else db.get_feedback_records(VERSION)
+    incidents = model.group_incidents(model.analyze(logs, feedback), logs)
     if preview:
         for i, event in enumerate(incidents, 1):
             event["id"] = -i
@@ -54,7 +56,7 @@ def results(model, logs, *, preview=False):
     _, learn_end = model.build_profiles(logs)
     return {
         "version": VERSION,
-        "learn_end": learn_end.isoformat(),
+        "learn_end": learn_end.isoformat() if learn_end else None,
         "statistics": {"logs": len(logs), "incidents": len(incidents),
                        **{k: counts[k] for k in ("high", "medium", "low")}},
         "incidents": incidents,
@@ -165,6 +167,8 @@ def generate_demo(payload, base):
     user = next((u for u in users if u["username"] == payload.get("username")), None)
     if user is None:
         raise ValueError("Учётная запись не найдена")
+    if not logs:
+        raise ValueError("Нет базового журнала для генерации сценария")
     end = max(engine.parse_time(r["timestamp"]) for r in logs)
     start = (end + timedelta(days=1)).replace(hour=2 if kind == "night" else 10,
                                                 minute=47 if kind == "night" else 0,
@@ -275,11 +279,19 @@ def read_csv_journal(text):
 
 
 class Handler(BaseHTTPRequestHandler):
+    timeout = 15
+
+    def _security_headers(self):
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
+
     def respond(self, data, status=200):
         body = json.dumps(data, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
+        self._security_headers()
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         if self.command != "HEAD":
@@ -294,6 +306,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Cache-Control", "no-cache")
+            self._security_headers()
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             if self.command != "HEAD":
@@ -341,8 +354,8 @@ class Handler(BaseHTTPRequestHandler):
                     SIMULATION_LOCK.release()
                 self.respond(result)
                 return
-            incident_id = int(payload["incident_id"])
-            if incident_id not in self.server.incident_ids:
+            incident_id = payload.get("incident_id")
+            if type(incident_id) is not int or incident_id not in self.server.incident_ids:
                 raise ValueError("Инцидент не найден")
             status = payload["status"]
             if status is None:
@@ -354,17 +367,22 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("Недопустимый текст отметки")
                 db.save_feedback(incident_id, status, reason=reason, comment=comment)
             self.respond({"ok": True})
-        except (ValueError, KeyError, TypeError, csv.Error, OverflowError) as error:
+        except ValueError as error:
             self.respond({"error": str(error)}, 400)
+        except (KeyError, TypeError, csv.Error, OverflowError):
+            self.respond({"error": "Некорректный формат запроса"}, 400)
+        except Exception:
+            traceback.print_exc()
+            self.respond({"error": "Внутренняя ошибка сервера"}, 500)
 
 
 if __name__ == "__main__":
     db.import_data()
     port = int(os.environ.get("PORT", "8000"))
-    host = "0.0.0.0" if "PORT" in os.environ else "127.0.0.1"
+    host = os.environ.get("HOST", "0.0.0.0" if "PORT" in os.environ else "127.0.0.1")
     with ThreadingHTTPServer((host, port), Handler) as server:
+        server.daemon_threads = True
         server.data = prepare_data()
         server.incident_ids = {e["id"] for e in server.data["incidents"]}
-        print("CLEANIES", VERSION)
-        print(f"Server listening on port {port}")
+        print(f"CLEANIES {VERSION} listening on {host}:{port}", flush=True)
         server.serve_forever()

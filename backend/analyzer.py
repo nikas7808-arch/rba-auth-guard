@@ -9,7 +9,8 @@ from dataclasses import dataclass
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from datetime import timedelta
-from ipaddress import ip_network
+from ipaddress import ip_address, ip_network
+import re
 from math import floor
 
 LEARN_DAYS = 21
@@ -24,48 +25,55 @@ TIME_INTERVALS = 48
 
 NEAR_INTERVALS = 3
 
+_ISO_RE = re.compile(
+    r"^(?P<head>\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2})?)"
+    r"(?:\.(?P<frac>\d+))?"
+    r"(?P<tz>[zZ]|[+-]\d{2}:?\d{2})?$"
+)
+
 def parse_time(value):
     if isinstance(value, datetime):
         result = value
     else:
-        result = datetime.fromisoformat(
-            str(value).replace("Z", "+00:00")
-        )
+        raw = str(value).strip()
+        m = _ISO_RE.match(raw)
+        if not m:
+            raise ValueError(f"Некорректный формат времени: {raw}")
+        head, frac, tz = m.group("head"), m.group("frac"), m.group("tz")
+        if frac:
+            head = f"{head}.{(frac + '000000')[:6]}"
+        if tz:
+            tz = "+00:00" if tz in ("z", "Z") else (f"{tz[:3]}:{tz[3:]}" if ":" not in tz else tz)
+            head = f"{head}{tz}"
+        result = datetime.fromisoformat(head)
 
     if result.tzinfo is None:
-        result = result.replace(
-            tzinfo=timezone.utc
-        )
+        result = result.replace(tzinfo=timezone.utc)
 
     return result.astimezone(timezone.utc)
 
 def get_subnet(ip):
-    return str(
-        ip_network(
-            f"{ip}/24",
-            strict=False
-        )
-    )
+    addr = ip_address(str(ip).strip())
+    prefix = 24 if addr.version == 4 else 64
+    return str(ip_network(f"{addr}/{prefix}", strict=False))
 
 def parse_disabled_at(value):
-    if value is None or value == "":
+    if value is None or value == "" or isinstance(value, bool):
         return None
 
-    if (
-        isinstance(value, (int, float))
-        or str(value).isdigit()
-    ):
+    if isinstance(value, (int, float)):
         timestamp = float(value)
+    else:
+        raw = str(value).strip()
+        try:
+            timestamp = float(raw)
+        except ValueError:
+            return parse_time(raw)
 
-        if timestamp > 100_000_000_000:
-            timestamp /= 1000
+    if timestamp > 100_000_000_000:
+        timestamp /= 1000
 
-        return datetime.fromtimestamp(
-            timestamp,
-            tz=timezone.utc
-        )
-
-    return parse_time(value)
+    return datetime.fromtimestamp(timestamp, tz=timezone.utc)
 
 def is_account_disabled(log, timestamp):
     disabled_at = parse_disabled_at(
@@ -321,6 +329,9 @@ class ContextProfiles:
 
         department = log["department"]
         role = log["role"]
+
+        if not department or not role:
+            return False
 
         keys = [
             ("department", department),
@@ -635,7 +646,14 @@ def get_group_key(event):
             event["ip_address"]
         )
 
-    # Перебор паролей:
+    # Медленный перебор объединяем по аккаунту (включая разные IP)
+    if "slow_brute_force" in rule_ids:
+        return (
+            "slow_brute_force",
+            event["user_id"]
+        )
+
+    # Быстрый перебор паролей:
     # объединяем по аккаунту и IP
     if rule_ids & PASSWORD_RULES:
         return (

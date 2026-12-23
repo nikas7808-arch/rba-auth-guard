@@ -26,9 +26,11 @@ def get_connection():
         exist_ok=True
     )
 
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=15.0)
     conn.row_factory = sqlite3.Row
 
+    conn.execute("PRAGMA journal_mode = WAL")
+    conn.execute("PRAGMA busy_timeout = 15000")
     conn.execute("PRAGMA foreign_keys = ON")
 
     return conn
@@ -249,6 +251,13 @@ def init_db():
             "feedback",
             "reason",
             "TEXT"
+        )
+
+        add_column(
+            conn,
+            "incidents",
+            "is_active",
+            "INTEGER NOT NULL DEFAULT 1"
         )
 
         # Защита от одинаковых идентификаторов
@@ -855,9 +864,11 @@ def save_incidents(incidents):
             for row in existing:
                 if row["incident_key"] not in keys:
                     if row["reviewed"]:
-                        raise RuntimeError(
-                            "Устаревший инцидент содержит отметку дежурного"
+                        conn.execute(
+                            "UPDATE incidents SET is_active = 0 WHERE id = ?",
+                            (row["id"],)
                         )
+                        continue
 
                     conn.execute(
                         "DELETE FROM incidents WHERE id = ?",
