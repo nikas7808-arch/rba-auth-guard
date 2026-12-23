@@ -1,0 +1,1574 @@
+[
+    {
+        "username": "larin.i",
+        "department": "Склад",
+        "role": "Кладовщик",
+        "disabled_at": null
+    },
+    {
+        "username": "novikov.p",
+        "department": "Склад",
+        "role": "Кладовщик",
+        "disabled_at": null
+    },
+    {
+        "username": "demidov.m",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "demidov.i",
+        "department": "Склад",
+        "role": "Кладовщик",
+        "disabled_at": null
+    },
+    {
+        "username": "vlasova.i",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "novikov.n",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "osipova.d",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "shubin.r",
+        "department": "Склад",
+        "role": "Кладовщик",
+        "disabled_at": null
+    },
+    {
+        "username": "vlasova.g",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "lebedeva.i",
+        "department": "Инженеры",
+        "role": "Инженер",
+        "disabled_at": null
+    },
+    {
+        "username": "nikolaeva.a",
+        "department": "Склад",
+        "role": "Кладовщик",
+        "disabled_at": null
+    },
+    {
+        "username": "fedorov.m",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "kozlova.g",
+        "department": "Склад",
+        "role": "Кладовщик",
+        "disabled_at": null
+    },
+    {
+        "username": "kozlov.v",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "tarasov.g",
+        "department": "Склад",
+        "role": "Кладовщик",
+        "disabled_at": null
+    },
+    {
+        "username": "egorova.i",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "larina.e",
+        "department": "Склад",
+        "role": "Кладовщик",
+        "disabled_at": null
+    },
+    {
+        "username": "baranov.s",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "gromova.l",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "sokolov.m",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "lebedev.a",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "zhukova.a",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "demidov.s",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "sokolov.k",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "antonov.t",
+        "department": "Склад",
+        "role": "Кладовщик",
+        "disabled_at": null
+    },
+    {
+        "username": "shubina.v",
+        "department": "Склад",
+        "role": "Кладовщик",
+        "disabled_at": null
+    },
+    {
+        "username": "pavlov.m",
+        "department": "ИТ-служба",
+        "role": "Дежурный ИТ",
+        "disabled_at": null
+    },
+    {
+        "username": "makarova.v",
+        "department": "Инженеры",
+        "role": "Инженер",
+        "disabled_at": null
+    },
+    {
+        "username": "osipova.v",
+        "department": "Склад",
+        "role": "Кладовщик",
+        "disabled_at": null
+    },
+    {
+        "username": "belov.i",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "antonov.i",
+        "department": "Склад",
+        "role": "Кладовщик",
+        "disabled_at": null
+    },
+    {
+        "username": "osipov.v",
+        "department": "Инженеры",
+        "role": "Инженер",
+        "disabled_at": null
+    },
+    {
+        "username": "isaev.r",
+        "department": "Склад",
+        "role": "Кладовщик",
+        "disabled_at": null
+    },
+    {
+        "username": "kozlov.i",
+        "department": "Склад",
+        "role": "Кладовщик",
+        "disabled_at": null
+    },
+    {
+        "username": "tarasov.m",
+        "department": "Склад",
+        "role": "Кладовщик",
+        "disabled_at": null
+    },
+    {
+        "username": "savina.g",
+        "department": "Инженеры",
+        "role": "Инженер",
+        "disabled_at": null
+    },
+    {
+        "username": "tarasova.v",
+        "department": "Склад",
+        "role": "Кладовщик",
+        "disabled_at": null
+    },
+    {
+        "username": "titova.i",
+        "department": "Склад",
+        "role": "Кладовщик",
+        "disabled_at": null
+    },
+    {
+        "username": "novikova.a",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "makarova.i",
+        "department": "Склад",
+        "role": "Кладовщик",
+        "disabled_at": null
+    },
+    {
+        "username": "chernova.t",
+        "department": "Инженеры",
+        "role": "Инженер",
+        "disabled_at": null
+    },
+    {
+        "username": "romanov.o",
+        "department": "Склад",
+        "role": "Кладовщик",
+        "disabled_at": null
+    },
+    {
+        "username": "khokhlov.s",
+        "department": "Склад",
+        "role": "Кладовщик",
+        "disabled_at": null
+    },
+    {
+        "username": "petukhov.t",
+        "department": "Склад",
+        "role": "Кладовщик",
+        "disabled_at": null
+    },
+    {
+        "username": "efimova.k",
+        "department": "Инженеры",
+        "role": "Инженер",
+        "disabled_at": null
+    },
+    {
+        "username": "zimin.v",
+        "department": "Инженеры",
+        "role": "Инженер",
+        "disabled_at": null
+    },
+    {
+        "username": "vinogradov.r",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "vinogradova.p",
+        "department": "Склад",
+        "role": "Кладовщик",
+        "disabled_at": null
+    },
+    {
+        "username": "ignatova.g",
+        "department": "Инженеры",
+        "role": "Инженер",
+        "disabled_at": null
+    },
+    {
+        "username": "vlasov.g",
+        "department": "Склад",
+        "role": "Кладовщик",
+        "disabled_at": null
+    },
+    {
+        "username": "zhukov.o",
+        "department": "Склад",
+        "role": "Кладовщик",
+        "disabled_at": null
+    },
+    {
+        "username": "lebedev.m",
+        "department": "Склад",
+        "role": "Кладовщик",
+        "disabled_at": null
+    },
+    {
+        "username": "ustinova.n",
+        "department": "Инженеры",
+        "role": "Инженер",
+        "disabled_at": null
+    },
+    {
+        "username": "kalinina.p",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "belov.o",
+        "department": "Инженеры",
+        "role": "Инженер",
+        "disabled_at": null
+    },
+    {
+        "username": "baranova.g",
+        "department": "Склад",
+        "role": "Кладовщик",
+        "disabled_at": null
+    },
+    {
+        "username": "nikolaeva.v",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "novikov.e",
+        "department": "ИТ-служба",
+        "role": "Дежурный ИТ",
+        "disabled_at": null
+    },
+    {
+        "username": "belova.n",
+        "department": "Инженеры",
+        "role": "Инженер",
+        "disabled_at": null
+    },
+    {
+        "username": "orlov.k",
+        "department": "Склад",
+        "role": "Кладовщик",
+        "disabled_at": null
+    },
+    {
+        "username": "ustinova.b",
+        "department": "Бухгалтерия",
+        "role": "Бухгалтер",
+        "disabled_at": null
+    },
+    {
+        "username": "baranova.b",
+        "department": "Инженеры",
+        "role": "Инженер",
+        "disabled_at": null
+    },
+    {
+        "username": "titova.n",
+        "department": "Склад",
+        "role": "Кладовщик",
+        "disabled_at": null
+    },
+    {
+        "username": "novikova.d",
+        "department": "Инженеры",
+        "role": "Инженер",
+        "disabled_at": null
+    },
+    {
+        "username": "danilova.i",
+        "department": "Инженеры",
+        "role": "Инженер",
+        "disabled_at": null
+    },
+    {
+        "username": "makarov.a",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "vlasova.e",
+        "department": "Склад",
+        "role": "Кладовщик",
+        "disabled_at": null
+    },
+    {
+        "username": "osipova.n",
+        "department": "Склад",
+        "role": "Кладовщик",
+        "disabled_at": null
+    },
+    {
+        "username": "chernova.a",
+        "department": "Склад",
+        "role": "Кладовщик",
+        "disabled_at": null
+    },
+    {
+        "username": "uvarova.s",
+        "department": "Склад",
+        "role": "Кладовщик",
+        "disabled_at": null
+    },
+    {
+        "username": "savin.k",
+        "department": "Инженеры",
+        "role": "Инженер",
+        "disabled_at": null
+    },
+    {
+        "username": "ustinov.s",
+        "department": "Инженеры",
+        "role": "Инженер",
+        "disabled_at": null
+    },
+    {
+        "username": "zhukova.i",
+        "department": "Бухгалтерия",
+        "role": "Бухгалтер",
+        "disabled_at": null
+    },
+    {
+        "username": "chernova.v",
+        "department": "Инженеры",
+        "role": "Инженер",
+        "disabled_at": null
+    },
+    {
+        "username": "gromov.d",
+        "department": "Инженеры",
+        "role": "Инженер",
+        "disabled_at": null
+    },
+    {
+        "username": "khokhlova.v",
+        "department": "Склад",
+        "role": "Кладовщик",
+        "disabled_at": null
+    },
+    {
+        "username": "vlasova.m",
+        "department": "Инженеры",
+        "role": "Инженер",
+        "disabled_at": null
+    },
+    {
+        "username": "vinogradov.m",
+        "department": "Склад",
+        "role": "Кладовщик",
+        "disabled_at": null
+    },
+    {
+        "username": "antonova.i",
+        "department": "Инженеры",
+        "role": "Инженер",
+        "disabled_at": null
+    },
+    {
+        "username": "ignatov.p",
+        "department": "Инженеры",
+        "role": "Инженер",
+        "disabled_at": null
+    },
+    {
+        "username": "demidov.v",
+        "department": "Склад",
+        "role": "Кладовщик",
+        "disabled_at": null
+    },
+    {
+        "username": "demidov.p",
+        "department": "Инженеры",
+        "role": "Инженер",
+        "disabled_at": null
+    },
+    {
+        "username": "tarasova.k",
+        "department": "Инженеры",
+        "role": "Инженер",
+        "disabled_at": null
+    },
+    {
+        "username": "savin.d",
+        "department": "Инженеры",
+        "role": "Инженер",
+        "disabled_at": null
+    },
+    {
+        "username": "savin.t",
+        "department": "Склад",
+        "role": "Кладовщик",
+        "disabled_at": null
+    },
+    {
+        "username": "tarasov.t",
+        "department": "Офис",
+        "role": "Менеджер",
+        "disabled_at": null
+    },
+    {
+        "username": "melnikov.v",
+        "department": "Бухгалтерия",
+        "role": "Бухгалтер",
+        "disabled_at": null
+    },
+    {
+        "username": "isaeva.t",
+        "department": "Офис",
+        "role": "Менеджер",
+        "disabled_at": null
+    },
+    {
+        "username": "zaytseva.t",
+        "department": "Склад",
+        "role": "Кладовщик",
+        "disabled_at": null
+    },
+    {
+        "username": "danilov.i",
+        "department": "Инженеры",
+        "role": "Инженер",
+        "disabled_at": null
+    },
+    {
+        "username": "kalinin.o",
+        "department": "ИТ-служба",
+        "role": "Администратор",
+        "disabled_at": null
+    },
+    {
+        "username": "titova.k",
+        "department": "Офис",
+        "role": "Менеджер",
+        "disabled_at": null
+    },
+    {
+        "username": "uvarova.d",
+        "department": "Склад",
+        "role": "Кладовщик",
+        "disabled_at": null
+    },
+    {
+        "username": "shubina.k",
+        "department": "Бухгалтерия",
+        "role": "Бухгалтер",
+        "disabled_at": null
+    },
+    {
+        "username": "ext.savin.l",
+        "department": "Подрядчики",
+        "role": "Подрядчик",
+        "disabled_at": 1797012000000
+    },
+    {
+        "username": "shilov.e",
+        "department": "Офис",
+        "role": "Менеджер",
+        "disabled_at": null
+    },
+    {
+        "username": "isaeva.o",
+        "department": "Офис",
+        "role": "Менеджер",
+        "disabled_at": null
+    },
+    {
+        "username": "shubina.i",
+        "department": "Офис",
+        "role": "Менеджер",
+        "disabled_at": null
+    },
+    {
+        "username": "nikolaev.r",
+        "department": "Инженеры",
+        "role": "Инженер",
+        "disabled_at": null
+    },
+    {
+        "username": "baranov.r",
+        "department": "Бухгалтерия",
+        "role": "Бухгалтер",
+        "disabled_at": null
+    },
+    {
+        "username": "shilov.k",
+        "department": "Инженеры",
+        "role": "Инженер",
+        "disabled_at": null
+    },
+    {
+        "username": "yudina.n",
+        "department": "Склад",
+        "role": "Кладовщик",
+        "disabled_at": null
+    },
+    {
+        "username": "isaeva.e",
+        "department": "Инженеры",
+        "role": "Инженер",
+        "disabled_at": null
+    },
+    {
+        "username": "romanova.b",
+        "department": "Инженеры",
+        "role": "Инженер",
+        "disabled_at": null
+    },
+    {
+        "username": "makarov.o",
+        "department": "Бухгалтерия",
+        "role": "Бухгалтер",
+        "disabled_at": null
+    },
+    {
+        "username": "danilova.p",
+        "department": "ИТ-служба",
+        "role": "Администратор",
+        "disabled_at": null
+    },
+    {
+        "username": "shubin.l",
+        "department": "Офис",
+        "role": "Менеджер",
+        "disabled_at": null
+    },
+    {
+        "username": "golubeva.r",
+        "department": "Инженеры",
+        "role": "Инженер",
+        "disabled_at": null
+    },
+    {
+        "username": "efimova.b",
+        "department": "Инженеры",
+        "role": "Инженер",
+        "disabled_at": null
+    },
+    {
+        "username": "makarova.s",
+        "department": "Офис",
+        "role": "Менеджер",
+        "disabled_at": null
+    },
+    {
+        "username": "sokolov.d",
+        "department": "Бухгалтерия",
+        "role": "Бухгалтер",
+        "disabled_at": null
+    },
+    {
+        "username": "savina.l",
+        "department": "Инженеры",
+        "role": "Инженер",
+        "disabled_at": null
+    },
+    {
+        "username": "golubev.i",
+        "department": "ИТ-служба",
+        "role": "Администратор",
+        "disabled_at": null
+    },
+    {
+        "username": "ryabov.r",
+        "department": "Офис",
+        "role": "Менеджер",
+        "disabled_at": null
+    },
+    {
+        "username": "danilov.r",
+        "department": "Офис",
+        "role": "Менеджер",
+        "disabled_at": null
+    },
+    {
+        "username": "ext.yudin.m",
+        "department": "Подрядчики",
+        "role": "Подрядчик",
+        "disabled_at": null
+    },
+    {
+        "username": "kalinin.v",
+        "department": "Офис",
+        "role": "Менеджер",
+        "disabled_at": null
+    },
+    {
+        "username": "gromov.v",
+        "department": "Бухгалтерия",
+        "role": "Бухгалтер",
+        "disabled_at": null
+    },
+    {
+        "username": "tsvetkov.t",
+        "department": "Офис",
+        "role": "Менеджер",
+        "disabled_at": null
+    },
+    {
+        "username": "kozlova.a",
+        "department": "Инженеры",
+        "role": "Инженер",
+        "disabled_at": null
+    },
+    {
+        "username": "pavlova.l",
+        "department": "Офис",
+        "role": "Менеджер",
+        "disabled_at": null
+    },
+    {
+        "username": "nikolaev.i",
+        "department": "ИТ-служба",
+        "role": "Администратор",
+        "disabled_at": null
+    },
+    {
+        "username": "ext.titov.m",
+        "department": "Подрядчики",
+        "role": "Подрядчик",
+        "disabled_at": null
+    },
+    {
+        "username": "romanov.r",
+        "department": "Офис",
+        "role": "Менеджер",
+        "disabled_at": null
+    },
+    {
+        "username": "petukhov.p",
+        "department": "Бухгалтерия",
+        "role": "Бухгалтер",
+        "disabled_at": null
+    },
+    {
+        "username": "golubeva.e",
+        "department": "Бухгалтерия",
+        "role": "Бухгалтер",
+        "disabled_at": null
+    },
+    {
+        "username": "ext.ryabov.v",
+        "department": "Подрядчики",
+        "role": "Подрядчик",
+        "disabled_at": null
+    },
+    {
+        "username": "kharitonova.o",
+        "department": "Инженеры",
+        "role": "Инженер",
+        "disabled_at": null
+    },
+    {
+        "username": "efimov.i",
+        "department": "Инженеры",
+        "role": "Инженер",
+        "disabled_at": null
+    },
+    {
+        "username": "yakovlev.s",
+        "department": "Бухгалтерия",
+        "role": "Бухгалтер",
+        "disabled_at": null
+    },
+    {
+        "username": "zimina.e",
+        "department": "Бухгалтерия",
+        "role": "Бухгалтер",
+        "disabled_at": null
+    },
+    {
+        "username": "gromova.d",
+        "department": "Офис",
+        "role": "Менеджер",
+        "disabled_at": null
+    },
+    {
+        "username": "ext.yudina.d",
+        "department": "Подрядчики",
+        "role": "Подрядчик",
+        "disabled_at": null
+    },
+    {
+        "username": "chernov.v",
+        "department": "Офис",
+        "role": "Менеджер",
+        "disabled_at": null
+    },
+    {
+        "username": "ext.orlov.g",
+        "department": "Подрядчики",
+        "role": "Подрядчик",
+        "disabled_at": null
+    },
+    {
+        "username": "lebedev.v",
+        "department": "ИТ-служба",
+        "role": "Администратор",
+        "disabled_at": null
+    },
+    {
+        "username": "osipov.e",
+        "department": "Офис",
+        "role": "Менеджер",
+        "disabled_at": null
+    },
+    {
+        "username": "ext.baranova.l",
+        "department": "Подрядчики",
+        "role": "Подрядчик",
+        "disabled_at": 1797012000000
+    },
+    {
+        "username": "kharitonova.b",
+        "department": "Инженеры",
+        "role": "Инженер",
+        "disabled_at": null
+    },
+    {
+        "username": "ext.khokhlov.b",
+        "department": "Подрядчики",
+        "role": "Подрядчик",
+        "disabled_at": 1796407200000
+    },
+    {
+        "username": "kozlov.r",
+        "department": "Бухгалтерия",
+        "role": "Бухгалтер",
+        "disabled_at": null
+    },
+    {
+        "username": "shilov.n",
+        "department": "Офис",
+        "role": "Менеджер",
+        "disabled_at": null
+    },
+    {
+        "username": "shilova.k",
+        "department": "Офис",
+        "role": "Менеджер",
+        "disabled_at": null
+    },
+    {
+        "username": "ignatova.o",
+        "department": "Бухгалтерия",
+        "role": "Бухгалтер",
+        "disabled_at": null
+    },
+    {
+        "username": "ext.orlova.m",
+        "department": "Подрядчики",
+        "role": "Подрядчик",
+        "disabled_at": 1797012000000
+    },
+    {
+        "username": "petukhova.i",
+        "department": "Бухгалтерия",
+        "role": "Бухгалтер",
+        "disabled_at": null
+    },
+    {
+        "username": "nikolaeva.r",
+        "department": "Офис",
+        "role": "Менеджер",
+        "disabled_at": null
+    },
+    {
+        "username": "shubina.b",
+        "department": "Офис",
+        "role": "Менеджер",
+        "disabled_at": null
+    },
+    {
+        "username": "zhukova.n",
+        "department": "Офис",
+        "role": "Менеджер",
+        "disabled_at": null
+    },
+    {
+        "username": "ext.chernova.d",
+        "department": "Подрядчики",
+        "role": "Подрядчик",
+        "disabled_at": null
+    },
+    {
+        "username": "ext.uvarov.e",
+        "department": "Подрядчики",
+        "role": "Подрядчик",
+        "disabled_at": 1796407200000
+    },
+    {
+        "username": "vinogradova.g",
+        "department": "ИТ-служба",
+        "role": "Администратор",
+        "disabled_at": null
+    },
+    {
+        "username": "ext.antonova.v",
+        "department": "Подрядчики",
+        "role": "Подрядчик",
+        "disabled_at": null
+    },
+    {
+        "username": "chernov.o",
+        "department": "Офис",
+        "role": "Менеджер",
+        "disabled_at": null
+    },
+    {
+        "username": "titov.s",
+        "department": "Офис",
+        "role": "Менеджер",
+        "disabled_at": null
+    },
+    {
+        "username": "fedorov.s",
+        "department": "Офис",
+        "role": "Менеджер",
+        "disabled_at": null
+    },
+    {
+        "username": "tarasov.i",
+        "department": "Офис",
+        "role": "Менеджер",
+        "disabled_at": null
+    },
+    {
+        "username": "tarasova.d",
+        "department": "Офис",
+        "role": "Менеджер",
+        "disabled_at": null
+    },
+    {
+        "username": "vlasov.l",
+        "department": "Офис",
+        "role": "Менеджер",
+        "disabled_at": null
+    },
+    {
+        "username": "ext.ryabova.a",
+        "department": "Подрядчики",
+        "role": "Подрядчик",
+        "disabled_at": null
+    },
+    {
+        "username": "ext.savina.s",
+        "department": "Подрядчики",
+        "role": "Подрядчик",
+        "disabled_at": null
+    },
+    {
+        "username": "ext.yudin.i",
+        "department": "Подрядчики",
+        "role": "Подрядчик",
+        "disabled_at": null
+    },
+    {
+        "username": "melnikova.a",
+        "department": "Бухгалтерия",
+        "role": "Бухгалтер",
+        "disabled_at": null
+    },
+    {
+        "username": "danilova.m",
+        "department": "Офис",
+        "role": "Менеджер",
+        "disabled_at": null
+    },
+    {
+        "username": "ext.baranov.o",
+        "department": "Подрядчики",
+        "role": "Подрядчик",
+        "disabled_at": null
+    },
+    {
+        "username": "ext.filatov.v",
+        "department": "Подрядчики",
+        "role": "Подрядчик",
+        "disabled_at": 1796407200000
+    },
+    {
+        "username": "uvarov.d",
+        "department": "Офис",
+        "role": "Менеджер",
+        "disabled_at": null
+    },
+    {
+        "username": "golubev.n",
+        "department": "ИТ-служба",
+        "role": "Администратор",
+        "disabled_at": null
+    },
+    {
+        "username": "melnikov.k",
+        "department": "Офис",
+        "role": "Менеджер",
+        "disabled_at": null
+    },
+    {
+        "username": "baranov.g",
+        "department": "Офис",
+        "role": "Менеджер",
+        "disabled_at": null
+    },
+    {
+        "username": "shilov.d",
+        "department": "Офис",
+        "role": "Менеджер",
+        "disabled_at": null
+    },
+    {
+        "username": "osipova.r",
+        "department": "Офис",
+        "role": "Менеджер",
+        "disabled_at": null
+    },
+    {
+        "username": "tsvetkova.d",
+        "department": "Офис",
+        "role": "Менеджер",
+        "disabled_at": null
+    },
+    {
+        "username": "osipov.d",
+        "department": "Бухгалтерия",
+        "role": "Бухгалтер",
+        "disabled_at": null
+    },
+    {
+        "username": "nikolaeva.g",
+        "department": "ИТ-служба",
+        "role": "Администратор",
+        "disabled_at": null
+    },
+    {
+        "username": "ext.fedorova.a",
+        "department": "Подрядчики",
+        "role": "Подрядчик",
+        "disabled_at": 1796407200000
+    },
+    {
+        "username": "ext.makarov.e",
+        "department": "Подрядчики",
+        "role": "Подрядчик",
+        "disabled_at": null
+    },
+    {
+        "username": "ext.kalinin.t",
+        "department": "Подрядчики",
+        "role": "Подрядчик",
+        "disabled_at": null
+    },
+    {
+        "username": "kharitonov.g",
+        "department": "Офис",
+        "role": "Менеджер",
+        "disabled_at": null
+    },
+    {
+        "username": "zimin.t",
+        "department": "Бухгалтерия",
+        "role": "Бухгалтер",
+        "disabled_at": null
+    },
+    {
+        "username": "ext.egorova.n",
+        "department": "Подрядчики",
+        "role": "Подрядчик",
+        "disabled_at": 1795802400000
+    },
+    {
+        "username": "kharitonov.d",
+        "department": "Офис",
+        "role": "Менеджер",
+        "disabled_at": null
+    },
+    {
+        "username": "ext.osipova.t",
+        "department": "Подрядчики",
+        "role": "Подрядчик",
+        "disabled_at": null
+    },
+    {
+        "username": "ext.baranov.m",
+        "department": "Подрядчики",
+        "role": "Подрядчик",
+        "disabled_at": null
+    },
+    {
+        "username": "ext.ustinova.v",
+        "department": "Подрядчики",
+        "role": "Подрядчик",
+        "disabled_at": 1796407200000
+    },
+    {
+        "username": "nikolaev.m",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "belov.t",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "novikova.v",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "chernov.a",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "melnikova.i",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "yakovlev.t",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "kalinin.e",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "filatov.m",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "vinogradov.t",
+        "department": "ИТ-служба",
+        "role": "Дежурный ИТ",
+        "disabled_at": null
+    },
+    {
+        "username": "ryabov.m",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "gromova.s",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "zhukova.b",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "savin.m",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "danilov.o",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "yudin.n",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "sokolov.b",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "tsvetkov.l",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "ryabova.p",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "yudin.s",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "demidov.n",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "chernova.r",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "ryabova.k",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "zhukova.e",
+        "department": "ИТ-служба",
+        "role": "Дежурный ИТ",
+        "disabled_at": null
+    },
+    {
+        "username": "antonov.p",
+        "department": "Инженеры",
+        "role": "Инженер",
+        "disabled_at": null
+    },
+    {
+        "username": "zaytsev.a",
+        "department": "Склад",
+        "role": "Кладовщик",
+        "disabled_at": null
+    },
+    {
+        "username": "belov.r",
+        "department": "Офис",
+        "role": "Менеджер",
+        "disabled_at": null
+    },
+    {
+        "username": "savin.s",
+        "department": "Офис",
+        "role": "Менеджер",
+        "disabled_at": null
+    },
+    {
+        "username": "egorova.a",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "titova.r",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "isaev.t",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "sokolov.p",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "baranova.n",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "danilov.k",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "vinogradov.v",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "egorov.i",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "kozlova.v",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "yudin.r",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "baranov.p",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "ignatov.a",
+        "department": "ИТ-служба",
+        "role": "Дежурный ИТ",
+        "disabled_at": null
+    },
+    {
+        "username": "novikov.m",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "fedorova.n",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "vlasov.p",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "gromov.t",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "danilov.l",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "yudina.m",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "titov.b",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "romanova.i",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "larin.a",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "baranov.e",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "golubev.t",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "lebedeva.l",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "golubev.d",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "pavlova.i",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "makarova.t",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "belova.g",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "efimov.g",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "nikolaev.p",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "egorova.v",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "ryabova.b",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "sokolova.s",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "savina.i",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "tarasov.n",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "khokhlova.e",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "kozlova.p",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "nikolaeva.n",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "romanova.a",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "baranov.a",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "gromova.r",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "chernova.p",
+        "department": "ИТ-служба",
+        "role": "Дежурный ИТ",
+        "disabled_at": null
+    },
+    {
+        "username": "isaev.n",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "savin.p",
+        "department": "Производство",
+        "role": "Оператор линии",
+        "disabled_at": null
+    },
+    {
+        "username": "khokhlov.k",
+        "department": "Инженеры",
+        "role": "Инженер",
+        "disabled_at": null
+    },
+    {
+        "username": "novikov.b",
+        "department": "Инженеры",
+        "role": "Инженер",
+        "disabled_at": null
+    },
+    {
+        "username": "fedorova.p",
+        "department": "Офис",
+        "role": "Менеджер",
+        "disabled_at": null
+    },
+    {
+        "username": "demidova.i",
+        "department": "Склад",
+        "role": "Кладовщик",
+        "disabled_at": null
+    },
+    {
+        "username": "romanova.v",
+        "department": "Склад",
+        "role": "Кладовщик",
+        "disabled_at": null
+    },
+    {
+        "username": "shubin.m",
+        "department": "Инженеры",
+        "role": "Инженер",
+        "disabled_at": null
+    }
+]
