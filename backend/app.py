@@ -7,7 +7,7 @@ import traceback
 from collections import Counter
 from contextlib import closing
 from dataclasses import asdict, replace
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 from ipaddress import ip_address
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from importlib.util import spec_from_file_location, module_from_spec

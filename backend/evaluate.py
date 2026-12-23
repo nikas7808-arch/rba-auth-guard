@@ -3,12 +3,13 @@ import json
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
-from backend.database import ROOT
-from backend.database import get_auth_logs
-from backend.analyzer import analyze, ALGORITHM_VERSION
-from backend.analyzer import build_profiles, parse_time
-from backend.analyzer import group_incidents
-from backend.analyzer import MEDIUM_THRESHOLD, get_risk_level
+from backend.database import ROOT, get_auth_logs
+from backend.analyzer import (
+    ALGORITHM_VERSION, MEDIUM_THRESHOLD, AttackDetector,
+    ContextProfiles, UserProfile, analyze, brute_force_points,
+    build_profiles, calculate_score, get_risk_level,
+    group_incidents, make_reason, parse_time,
+)
 
 
 def evaluate(logs, events, data):
@@ -275,11 +276,6 @@ def control_test():
     assert not mismatches, f"Ошибки в контрольных тестах: {mismatches}"
 
 
-
-from backend.analyzer import (
-    UserProfile, ContextProfiles, AttackDetector,
-    brute_force_points, make_reason, calculate_score
-)
 
 def test_profiles():
     profile = UserProfile(

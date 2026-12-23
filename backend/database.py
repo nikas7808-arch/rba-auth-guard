@@ -351,7 +351,6 @@ def verify_database():
         conn.close()
 
 def get_users():
-    from backend import database
     with closing(get_connection()) as conn:
         rows = conn.execute("""
             SELECT *
@@ -362,7 +361,6 @@ def get_users():
         return [dict(row) for row in rows]
 
 def get_user(username):
-    from backend import database
     with closing(get_connection()) as conn:
         row = conn.execute("""
             SELECT *
@@ -373,7 +371,6 @@ def get_user(username):
         return dict(row) if row else None
 
 def set_access_level(username, access_level, source):
-    from backend import database
     if access_level not in (1, 2, 3, 4):
         raise ValueError(
             "Уровень доступа должен быть от 1 до 4"
@@ -403,7 +400,6 @@ def set_access_level(username, access_level, source):
                 )
 
 def get_auth_logs():
-    from backend import database
     with closing(get_connection()) as conn:
         rows = conn.execute("""
             SELECT
@@ -436,7 +432,6 @@ def save_feedback(
     reason=None,
     comment=None
 ):
-    from backend import database
     if status not in (
         "confirmed",
         "false_positive"
@@ -510,7 +505,6 @@ def save_feedback(
             return cursor.lastrowid
 
 def get_feedback(incident_id):
-    from backend import database
     with closing(get_connection()) as conn:
         row = conn.execute("""
             SELECT *
@@ -523,7 +517,6 @@ def get_feedback(incident_id):
         return dict(row) if row else None
 
 def get_feedback_records(algorithm_version=None):
-    from backend import database
     query = """
         SELECT
             f.id,
@@ -568,7 +561,6 @@ def get_feedback_records(algorithm_version=None):
         return [dict(row) for row in rows]
 
 def clear_feedback(incident_id):
-    from backend import database
     with closing(get_connection()) as conn:
         with conn:
             cursor = conn.execute("""
@@ -822,8 +814,6 @@ def import_data():
         conn.close()
 
 def get_incident_key(event):
-    from backend.analyzer import analyze, ALGORITHM_VERSION
-    from backend.analyzer import group_incidents
     if event["incident_type"] == "single_event":
         return f"login:{event['trigger_log_id']}"
 
@@ -833,8 +823,7 @@ def get_incident_key(event):
     return f"{event['incident_type']}:{digest}"
 
 def save_incidents(incidents):
-    from backend.analyzer import analyze, ALGORITHM_VERSION
-    from backend.analyzer import group_incidents
+    from backend.analyzer import ALGORITHM_VERSION
     prepared = [
         (get_incident_key(event), event)
         for event in incidents
@@ -944,8 +933,7 @@ def save_incidents(incidents):
     return len(incidents)
 
 def show_statistics():
-    from backend.analyzer import analyze, ALGORITHM_VERSION
-    from backend.analyzer import group_incidents
+    from backend.analyzer import ALGORITHM_VERSION
     with closing(get_connection()) as conn:
         rows = conn.execute("""
             SELECT algorithm_version, risk_level, COUNT(*) AS count

@@ -1,17 +1,10 @@
-from backend.database import get_auth_logs
 from backend.database import get_auth_logs, get_feedback_records
-from collections import Counter
-from collections import defaultdict
-from collections import defaultdict, Counter
-from collections import defaultdict, deque
-from collections import defaultdict, deque, Counter
-from dataclasses import dataclass
+from collections import Counter, defaultdict, deque
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
-from datetime import timedelta
 from ipaddress import ip_address, ip_network
-import re
 from math import floor
+import re
 
 LEARN_DAYS = 21
 
@@ -921,8 +914,6 @@ def group_incidents(events, logs):
     )
 
     return result
-
-ALGORITHM_VERSION = "3.1.0"
 
 MIN_ROLE_MEMBERS = 3
 
