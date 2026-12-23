@@ -128,7 +128,7 @@ ATTACK_NAMES = {
 }
 
 
-def preview_dataset(logs, users, kind, added_ids=(), label=""):
+def preview_dataset(logs, users, kind, added_ids=(), label="", missing=()):
     # CSV does not contain real departments/roles, so do not treat all unknown
     # employees as colleagues. Use an isolated copy of the analyzer.
     if kind == "csv":
@@ -146,7 +146,7 @@ def preview_dataset(logs, users, kind, added_ids=(), label=""):
         result = results(engine, logs, preview=True)
     result.update(users=users, logs=logs, feedback=[],
                   scenarios={"scenarios": [], "labels": []},
-                  demo={"kind": kind, "label": label, "added_ids": list(added_ids)})
+                  demo={"kind": kind, "label": label, "added_ids": list(added_ids), "missing": list(missing)})
     if kind == "attack":
         ids = set(added_ids)
         hits = [e for e in result["incidents"] if ids.intersection(e["log_ids"])]
@@ -286,7 +286,8 @@ def read_csv_journal(text):
         raise ValueError("В первых 21 днях нужны успешные входы для обучения")
     if engine.parse_time(logs[-1]["timestamp"]) - engine.parse_time(logs[0]["timestamp"]) > timedelta(days=366):
         raise ValueError("Для учебного просмотра ограничьте журнал одним годом")
-    return logs, list(users.values())
+    missing = [k for k in ("result", "device_type") if not mapping.get(k)]
+    return logs, list(users.values()), missing
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -359,8 +360,8 @@ class Handler(BaseHTTPRequestHandler):
                     elif path == "/api/demo":
                         result = generate_demo(payload, self.server.data)
                     else:
-                        logs, users = read_csv_journal(payload["csv"])
-                        result = preview_dataset(logs, users, "csv", label="Загруженный учебный журнал")
+                        logs, users, missing = read_csv_journal(payload["csv"])
+                        result = preview_dataset(logs, users, "csv", label="Загруженный учебный журнал", missing=missing)
                 finally:
                     SIMULATION_LOCK.release()
                 self.respond(result)
