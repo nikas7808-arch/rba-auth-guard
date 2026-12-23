@@ -513,6 +513,7 @@ class AttackDetector:
     def __init__(self, dynamic=False):
         self.dynamic = dynamic
         self.ip_attempts = defaultdict(deque)
+        self.subnet_attempts = defaultdict(deque)
         self.user_failures = defaultdict(deque)
         self.active_sprays = {}
         self.last_slow = {}
@@ -522,6 +523,8 @@ class AttackDetector:
         related_ids = set()
 
         ip = log["ip_address"]
+        subnet = get_subnet(ip)
+        subnet_key = ("subnet", subnet)
         user_id = log["user_id"]
         success = log["result"] == "success"
 
@@ -534,11 +537,13 @@ class AttackDetector:
         if not success or self.dynamic:
             ip_attempts.append((timestamp, user_id, log["id"], success))
 
-        # Распыление пароля
+        # Распыление пароля с одного IP (доля по уникальным успешным аккаунтам,
+        # чтобы повторные входы одного аккаунта атакующего не разбавляли серию).
         failed = [item for item in ip_attempts if not item[3]]
         unique_users = {item[1] for item in failed}
-
-        ratio = len(failed) / len(ip_attempts) if ip_attempts else 0
+        unique_success_users = {item[1] for item in ip_attempts if item[3]}
+        denom = len(failed) + len(unique_success_users)
+        ratio = len(failed) / denom if denom else 0
 
         spraying = (
             len(unique_users) >= SPRAY_MIN_USERS
@@ -560,20 +565,63 @@ class AttackDetector:
                 reasons.append(make_reason("password_spraying", details))
                 related_ids.update(ids)
 
-        # Успешный вход с адреса недавнего распыления
-        if self.dynamic and success and ip in self.active_sprays:
-            detected_at, ids = self.active_sprays[ip]
+        # Распыление пароля с ротацией IP внутри одной подсети (/24 или /64).
+        if self.dynamic:
+            subnet_attempts = self.subnet_attempts[subnet]
+            while subnet_attempts and subnet_attempts[0][0] < timestamp - spray_window:
+                subnet_attempts.popleft()
+            subnet_attempts.append((timestamp, user_id, log["id"], success, ip))
 
-            if timestamp - detected_at <= timedelta(hours=SPRAY_ACTIVE_HOURS):
+            sub_failed = [item for item in subnet_attempts if not item[3]]
+            sub_users = {item[1] for item in sub_failed}
+            sub_ips = {item[4] for item in sub_failed}
+            sub_success_users = {item[1] for item in subnet_attempts if item[3]}
+            sub_denom = len(sub_failed) + len(sub_success_users)
+            sub_ratio = len(sub_failed) / sub_denom if sub_denom else 0
+            sub_threshold = max(SPRAY_FAILURE_RATIO, 0.75)
+
+            if (
+                not spraying
+                and len(sub_users) >= SPRAY_MIN_USERS
+                and len(sub_ips) >= 2
+                and sub_ratio > sub_threshold
+            ):
+                ids = {item[2] for item in sub_failed}
+                self.active_sprays[subnet_key] = (timestamp, ids)
+                if not success:
+                    details = (
+                        f"{len(sub_users)} разных аккаунтов, "
+                        f"{len(sub_failed)} ошибок за {SPRAY_WINDOW_MINUTES} "
+                        f"минут в подсети {subnet} (IP-адресов: {len(sub_ips)})"
+                    )
+                    reasons.append(make_reason("password_spraying", details))
+                    related_ids.update(ids)
+
+        # Успешный вход с адреса или подсети недавнего распыления.
+        if self.dynamic and success:
+            spray_source = None
+            for cand_key, label in (
+                (ip, f"адреса {ip}, связанного с распылением"),
+                (subnet_key, f"подсети {subnet}, связанной с распылением"),
+            ):
+                entry = self.active_sprays.get(cand_key)
+                if entry is None:
+                    continue
+                detected_at, ids = entry
+                if timestamp - detected_at <= timedelta(hours=SPRAY_ACTIVE_HOURS):
+                    spray_source = (label, ids)
+                    break
+                self.active_sprays.pop(cand_key, None)
+
+            if spray_source is not None:
+                label, ids = spray_source
                 reasons.append(make_reason(
                     "spray_success",
-                    f"Успешный вход с адреса {ip}, связанного с распылением"
+                    f"Успешный вход с {label}"
                 ))
                 related_ids.update(ids)
-            else:
-                self.active_sprays.pop(ip)
 
-        # Медленный перебор, включая попытки с разных IP
+        # Медленный перебор, включая попытки с разных IP и победный вход.
         key = user_id if self.dynamic else (user_id, ip)
         attempts = self.user_failures[key]
         slow_window = timedelta(hours=SLOW_WINDOW_HOURS)
@@ -587,39 +635,62 @@ class AttackDetector:
         if len(attempts) >= SLOW_MIN_FAILURES:
             duration = attempts[-1][0] - attempts[0][0]
 
-            fast_count = sum(
-                row[2] == ip
-                and timestamp - row[0] <= timedelta(minutes=WINDOW_MINUTES)
-                for row in attempts
-            )
-
-            previous = self.last_slow.get(user_id)
-
-            eligible = not self.dynamic or (
-                not success
-                and fast_count < 5
-                and (previous is None or timestamp - previous >= slow_window)
-            )
-
-            if eligible and duration >= timedelta(hours=SLOW_MIN_DURATION_HOURS):
-                details = (
-                    f"{len(attempts)} ошибок за "
-                    f"{duration.total_seconds() / 3600:.1f} ч."
+            if duration >= timedelta(hours=SLOW_MIN_DURATION_HOURS):
+                fast_count = sum(
+                    row[2] == ip
+                    and timestamp - row[0] <= timedelta(minutes=WINDOW_MINUTES)
+                    for row in attempts
                 )
-
-                if self.dynamic:
-                    details += f", IP-адресов: {len({row[2] for row in attempts})}"
-                    self.last_slow[user_id] = timestamp
-
                 points = (
                     slow_brute_force_points(len(attempts))
                     if self.dynamic else None
                 )
+                ip_count = len({row[2] for row in attempts})
 
-                reasons.append(make_reason(
-                    "slow_brute_force", details, points
-                ))
-                related_ids.update(row[1] for row in attempts)
+                if not self.dynamic:
+                    details = (
+                        f"{len(attempts)} ошибок за "
+                        f"{duration.total_seconds() / 3600:.1f} ч."
+                    )
+                    reasons.append(make_reason(
+                        "slow_brute_force", details, points
+                    ))
+                    related_ids.update(row[1] for row in attempts)
+                elif success and fast_count < 5:
+                    details = (
+                        f"{len(attempts)} ошибок за "
+                        f"{duration.total_seconds() / 3600:.1f} ч., "
+                        f"IP-адресов: {ip_count}"
+                    )
+                    reasons.append(make_reason(
+                        "slow_brute_force", details, points
+                    ))
+                    reasons.append(make_reason(
+                        "success_after_failures",
+                        f"Успешный вход после медленной серии: {details}"
+                    ))
+                    related_ids.update(row[1] for row in attempts)
+                    self.last_slow[user_id] = (timestamp, len(attempts), points)
+                    attempts.clear()
+                elif not success and fast_count < 5:
+                    previous = self.last_slow.get(user_id)
+                    should_alert = (
+                        previous is None
+                        or timestamp - previous[0] >= slow_window
+                        or points > previous[2]
+                        or len(attempts) >= previous[1] + 10
+                    )
+                    if should_alert:
+                        details = (
+                            f"{len(attempts)} ошибок за "
+                            f"{duration.total_seconds() / 3600:.1f} ч., "
+                            f"IP-адресов: {ip_count}"
+                        )
+                        reasons.append(make_reason(
+                            "slow_brute_force", details, points
+                        ))
+                        related_ids.update(row[1] for row in attempts)
+                        self.last_slow[user_id] = (timestamp, len(attempts), points)
 
         if success and not self.dynamic:
             attempts.clear()
@@ -639,8 +710,17 @@ def get_group_key(event):
     }
 
     # Распыление пароля:
-    # объединяем события по IP
+    # при ротации IP внутри подсети объединяем по подсети, иначе по IP
     if "password_spraying" in rule_ids:
+        for reason in event["reasons"]:
+            if (
+                reason["rule_id"] == "password_spraying"
+                and "в подсети " in reason.get("details", "")
+            ):
+                return (
+                    "password_spraying",
+                    get_subnet(event["ip_address"])
+                )
         return (
             "password_spraying",
             event["ip_address"]

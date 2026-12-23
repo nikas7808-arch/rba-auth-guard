@@ -22,6 +22,10 @@ def evaluate(logs, events, data):
     }
 
     results = Counter()
+    coverages = []
+    direct_detected = 0
+    total_labeled_logs = 0
+    total_detected_logs = 0
 
     print("=" * 70)
     print("ТЕСТИРОВАНИЕ CLEANIES")
@@ -80,12 +84,24 @@ def evaluate(logs, events, data):
             if detections else None
         )
 
+        detected_log_ids = {
+            i for e in related
+            if e["risk_score"] >= MEDIUM_THRESHOLD
+            for i in e["log_ids"]
+        } & ids
+        coverage = len(detected_log_ids) / len(ids)
+        coverages.append(coverage)
+        total_labeled_logs += len(ids)
+        total_detected_logs += len(detected_log_ids)
+        if direct_score >= MEDIUM_THRESHOLD:
+            direct_detected += 1
+
         delay_text = f"{delay:.0f} с" if delay is not None else "—"
 
         print(
             f"{sid} | {level.upper():7} | "
             f"{score:3}/100 | прямой: {direct_score:3} | "
-            f"{delay_text:8} | {scenario['title']}"
+            f"охват: {coverage:4.0%} | {delay_text:8} | {scenario['title']}"
         )
 
         if best and score < MEDIUM_THRESHOLD:
@@ -100,14 +116,33 @@ def evaluate(logs, events, data):
     for level in ("high", "medium", "low", "missed", "excluded"):
         print(f"{level}: {results[level]}")
 
-    if total:
-        print(f"Recall по сценариям: {detected}/{total} ({detected / total:.2%})")
-
-    # Неразмеченные события — кандидаты на проверку.
     attention = [
         e for e in events
         if e["risk_score"] >= MEDIUM_THRESHOLD
     ]
+
+    if total:
+        print(f"Recall по сценариям (>= Medium, любое связанное): {detected}/{total} ({detected / total:.2%})")
+        print(f"Recall по прямому триггеру (trigger_log_id >= Medium): {direct_detected}/{total} ({direct_detected / total:.2%})")
+        print(f"Средний охват записей внутри сценария: {sum(coverages) / len(coverages):.2%}")
+    if total_labeled_logs:
+        print(f"Recall по размеченным записям (log-level): {total_detected_logs}/{total_labeled_logs} ({total_detected_logs / total_labeled_logs:.2%})")
+    if attention:
+        labeled_attention = sum(
+            1 for e in attention
+            if any(i in labels for i in e["log_ids"])
+        )
+        print(
+            f"Нижняя оценка Precision (события с меткой / все Medium+High): "
+            f"{labeled_attention}/{len(attention)} ({labeled_attention / len(attention):.2%})"
+        )
+    print(
+        f"Уровень High (risk vs priority): "
+        f"{sum(e['risk_level'] == 'high' for e in events)} vs "
+        f"{sum(e.get('priority_level') == 'high' for e in events)}"
+    )
+
+    # Неразмеченные события — кандидаты на проверку.
 
     unknown_ids = {
         i for e in attention
@@ -202,6 +237,7 @@ def control_test():
     }
 
     tp = fp = tn = fn = 0
+    mismatches = []
 
     print("\nКОНТРОЛЬНЫЕ ТЕСТЫ")
 
@@ -213,6 +249,9 @@ def control_test():
         fp += int(not actual and predicted)
         tn += int(not actual and not predicted)
         fn += int(actual and not predicted)
+
+        if actual != predicted:
+            mismatches.append((log_id, actual, predicted, score))
 
         print(
             f"Запись {log_id}: "
@@ -233,6 +272,7 @@ def control_test():
     print(f"False Positive Rate: {fpr:.2%}")
 
     print("Метрики относятся только к пяти контрольным входам.")
+    assert not mismatches, f"Ошибки в контрольных тестах: {mismatches}"
 
 
 
@@ -479,6 +519,44 @@ def test_attack_patterns():
     rules, _ = check(detector, 1, 0, 1, "10.20.1.10")
     assert not rules
     print("[OK] Одиночная ошибка не считается атакой")
+
+    detector = AttackDetector(dynamic=True)
+    for i in range(6):
+        rules, _ = check(detector, i, i * 40, 1, f"192.0.2.{i + 1}")
+    assert "slow_brute_force" in rules
+    rules, ids = check(detector, 10, 210, 1, "192.0.2.99", "success")
+    assert "slow_brute_force" in rules and "success_after_failures" in rules
+    assert len(ids) == 6
+    rules, _ = check(detector, 11, 240, 1, "10.20.1.10", "success")
+    assert "slow_brute_force" not in rules and "success_after_failures" not in rules
+    print("[OK] Победный вход после медленного перебора")
+
+    detector = AttackDetector(dynamic=True)
+    triggered_at = []
+    for i in range(20):
+        rules, _ = check(detector, i, i * 40, 1, f"192.0.2.{i + 1}")
+        if "slow_brute_force" in rules:
+            triggered_at.append(i + 1)
+    assert 6 in triggered_at and 16 in triggered_at and 20 in triggered_at
+    print("[OK] Повторное срабатывание и эскалация медленного перебора")
+
+    detector = AttackDetector(dynamic=True)
+    for i in range(12):
+        check(detector, i, i, 999, "198.51.100.5", "success")
+    for i in range(8):
+        rules, _ = check(detector, 12 + i, 12 + i, i, "198.51.100.5")
+    assert "password_spraying" in rules
+    print("[OK] Защита распыления от разбавления одним аккаунтом")
+
+    detector = AttackDetector(dynamic=True)
+    for i in range(8):
+        rules, ids = check(detector, i, i, i, f"198.51.100.{i + 1}")
+    assert "password_spraying" in rules and len(ids) == 8
+    rules, _ = check(detector, 20, 40, 1, "198.51.100.99", "success")
+    assert "spray_success" in rules
+    rules, _ = check(detector, 21, 130, 1, "198.51.100.99", "success")
+    assert "spray_success" not in rules
+    print("[OK] Распыление пароля с ротацией IP внутри подсети")
 
     print("\nВсе тесты обнаружения атак пройдены!")
 
