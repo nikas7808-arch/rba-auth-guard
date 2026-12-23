@@ -8,7 +8,7 @@ from collections import Counter
 from contextlib import closing
 from dataclasses import asdict, replace
 from datetime import datetime, timedelta, timezone
-from ipaddress import IPv4Address
+from ipaddress import ip_address
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from importlib.util import spec_from_file_location, module_from_spec
 from threading import BoundedSemaphore
@@ -219,7 +219,7 @@ def generate_demo(payload, base):
 def read_csv_journal(text):
     if not isinstance(text, str) or not text.strip() or len(text.encode("utf-8")) > CSV_LIMIT:
         raise ValueError("Выберите непустой CSV-файл до 3 МБ")
-    text = text.lstrip("\ufeff")
+    text = text.lstrip("\ufeff").lstrip("\r\n")
     first = text.splitlines()[0]
     delim = max((",", ";", "\t"), key=first.count)
     reader = csv.DictReader(io.StringIO(text, newline=""), delimiter=delim, strict=True)
@@ -230,16 +230,27 @@ def read_csv_journal(text):
     fields = {f.strip().lower(): f for f in (reader.fieldnames or [])}
     mapping = {k: next((fields[x] for x in options if x in fields), None)
                for k, options in aliases.items()}
-    if not all(mapping.values()):
-        raise ValueError("Нужны столбцы time, user, result, ip, device (или их полные названия)")
+    required = ("timestamp", "username", "ip_address")
+    if not all(mapping[k] for k in required):
+        raise ValueError("Нужны как минимум столбцы time, user, ip (result и device необязательны)")
     users, logs = {}, []
     for number, row in enumerate(reader, 2):
         if len(logs) >= MAX_LOGS:
             raise ValueError("В журнале допускается до 15 000 строк")
-        if None in row or any(row.get(f) is None for f in mapping.values()):
+        if None in row or any(row.get(mapping[k]) is None for k in required):
             raise ValueError(f"Строка {number}: неверное число столбцов")
-        values = {k: row[f].strip() for k, f in mapping.items()}
-        if any(not v or len(v) > 160 or any(ord(c) < 32 for c in v) for v in values.values()):
+        values = {
+            k: (row.get(f) or "").strip()
+            for k, f in mapping.items()
+            if f is not None
+        }
+        values.setdefault("result", "")
+        values.setdefault("device_type", "")
+        if not values["result"]:
+            values["result"] = "success"
+        if not values["device_type"]:
+            values["device_type"] = "Не указано"
+        if any(not values[k] or len(values[k]) > 160 or any(ord(c) < 32 for c in values[k]) for k in values):
             raise ValueError(f"Строка {number}: пустое или недопустимое поле")
         try:
             raw_time = values["timestamp"]
@@ -248,9 +259,9 @@ def read_csv_journal(text):
             time = engine.parse_time(raw_time)
             if not 2000 <= time.year <= 2099:
                 raise ValueError("timestamp")
-            ip = str(IPv4Address(values["ip_address"]))
+            ip = str(ip_address(values["ip_address"]))
         except (ValueError, OverflowError):
-            raise ValueError(f"Строка {number}: нужны дата/время ISO 8601 и IPv4-адрес") from None
+            raise ValueError(f"Строка {number}: нужны дата/время ISO 8601 и корректный IP-адрес") from None
         result = {"success": "success", "ok": "success", "успех": "success", "вход": "success",
                   "fail": "fail", "failure": "fail", "ошибка": "fail", "отказ": "fail"}.get(values["result"].lower())
         if result is None:
